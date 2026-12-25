@@ -39,11 +39,28 @@ static_assert(
 							 std::declval<physics::CoordinateTime>())),
 						 physics::WallTime>);
 
+// The rates of clocks only turn times the way they are meant to.
+template <typename From, typename Rate, typename To>
+concept Turns =
+	std::convertible_to<decltype(std::declval<Rate>() * std::declval<From>()),
+						To>;
+static_assert(
+	Turns<physics::CoordinateTime, physics::ClockRate, physics::ProperTime>);
+static_assert(!Turns<physics::CoordinateTime, physics::ClockRate,
+					 physics::CoordinateTime>);
+static_assert(
+	Turns<physics::ProperTime, physics::FarAwayRate, physics::CoordinateTime>);
+static_assert(
+	!Turns<physics::ProperTime, physics::FarAwayRate, physics::ProperTime>);
+static_assert(!std::convertible_to<physics::ClockRate, physics::FarAwayRate>);
+
 TEST_CASE("A clock at rest slows towards the horizon", "[physics]") {
 	CHECK(physics::clock_rate_at_rest(physics::HORIZON_RADIUS) == 0.0);
-	CHECK_THAT(physics::clock_rate_at_rest(8.0 / 3.0 * gravitational_radius),
+	CHECK_THAT(physics::clock_rate_at_rest(8.0 / 3.0 * gravitational_radius)
+				   .numerical_value_in(mp_units::one),
 			   WithinRel(0.5, 1e-12));
-	CHECK_THAT(physics::clock_rate_at_rest(1e12 * gravitational_radius),
+	CHECK_THAT(physics::clock_rate_at_rest(1e12 * gravitational_radius)
+				   .numerical_value_in(mp_units::one),
 			   WithinRel(1.0, 1e-11));
 }
 

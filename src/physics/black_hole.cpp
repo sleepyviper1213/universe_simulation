@@ -21,7 +21,7 @@ constexpr auto RADIUS_PER_MASS =
 	1476.625 * (metre / gravitational_radius / solar_mass);
 } // namespace
 
-double clock_rate_at_rest(Radius radius) {
+ClockRate clock_rate_at_rest(Radius radius) {
 	UNIVERSE_SIMULATION_VERIFY(radius >= HORIZON_RADIUS,
 							   "nothing rests inside the horizon");
 	const double ratio =
@@ -30,9 +30,7 @@ double clock_rate_at_rest(Radius radius) {
 }
 
 ProperTime elapsed_at_rest(Radius clock, CoordinateTime elapsed_far_away) {
-	return {clock_rate_at_rest(clock) *
-				elapsed_far_away.numerical_value_in(gravitational_time),
-			gravitational_time};
+	return clock_rate_at_rest(clock) * elapsed_far_away;
 }
 
 AngularVelocity orbital_angular_velocity(Radius radius) {
@@ -50,8 +48,9 @@ AngularRadius shadow_angular_radius(Radius radius) {
 	const double ratio =
 		(CRITICAL_IMPACT_PARAMETER / radius).numerical_value_in(mp_units::one);
 	// Rounding can push the sine past 1 at the photon sphere, where it peaks.
-	const double angle =
-		std::asin(std::min(1.0, ratio * clock_rate_at_rest(radius)));
+	const double sine =
+		ratio * clock_rate_at_rest(radius).numerical_value_in(mp_units::one);
+	const double angle = std::asin(std::min(1.0, sine));
 	return (radius < PHOTON_SPHERE_RADIUS ? std::numbers::pi - angle : angle) *
 		   radian;
 }

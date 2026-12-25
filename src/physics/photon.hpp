@@ -3,6 +3,9 @@
 #include "units.hpp"
 #include "vec3.hpp"
 
+#include <mp-units/framework.h>
+#include <mp-units/systems/isq/space_and_time.h>
+
 #include <cstdint>
 
 /**
@@ -21,12 +24,17 @@
  */
 namespace universe_simulation::physics {
 
+/// Change of position per unit of the path parameter, itself a length.
+using PathVelocity =
+	mp_units::quantity<mp_units::isq::displacement[gravitational_radius] /
+						   path_parameter[gravitational_radius],
+					   Vec3>;
+
 /// A point on a light path. Scaled so that |position × velocity| is the impact
 /// parameter and the speed far away is 1.
 struct PhotonState {
 	Position position;
-	/// Change of position per unit of the path parameter, itself a length.
-	Direction velocity;
+	PathVelocity velocity;
 };
 
 enum class PhotonFate : std::uint8_t {
@@ -43,7 +51,7 @@ struct PhotonPath {
 /**
  * \brief The light ray an observer at rest at \p position sees when looking
  * along \p direction, followed backwards in time.
- * \param direction Of length 1, in the observer's own frame.
+ * \param direction In the observer's own frame.
  * \pre \p position is outside the horizon.
  */
 PhotonState launch_photon(const Position &position, const Direction &direction);

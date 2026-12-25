@@ -10,6 +10,7 @@
 #include <mp-units/systems/si.h>
 
 #include <cmath>
+#include <concepts>
 #include <numbers>
 
 using Catch::Matchers::WithinAbs;
@@ -21,12 +22,19 @@ using physics::Length;
 using physics::PhotonFate;
 using physics::Vec3;
 
+// A place is not a displacement, nor a velocity a direction.
+template <typename T>
+concept Addable = requires(T a, T b) { a + b; };
+static_assert(!Addable<physics::Position>);
+static_assert(!std::convertible_to<physics::PathVelocity, physics::Direction>);
+static_assert(!std::convertible_to<physics::Direction, physics::PathVelocity>);
+
 namespace {
 /// A photon looked at from \p radius, \p angle away from the hole's centre.
 physics::PhotonState look(physics::Radius radius, physics::Angle angle) {
 	const double a = angle.numerical_value_in(radian);
 	return physics::launch_photon(
-		Length(radius) * physics::make_direction(1.0, 0.0, 0.0),
+		physics::position_at(radius, physics::make_direction(1.0, 0.0, 0.0)),
 		physics::make_direction(-std::cos(a), std::sin(a), 0.0));
 }
 } // namespace
@@ -51,8 +59,9 @@ TEST_CASE("Weak deflection matches the post-Newtonian series", "[photon]") {
 	CAPTURE(impact);
 	const double far = 1e4 * impact;
 	const auto path  = physics::trace_photon(
-		{.position = Vec3(-far, impact, 0.0) * gravitational_radius,
-		 .velocity = physics::make_direction(1.0, 0.0, 0.0)},
+		{.position = physics::hole_centre +
+					 Vec3(-far, impact, 0.0) * gravitational_radius,
+		 .velocity = Vec3(1.0, 0.0, 0.0) * mp_units::one},
 		far * gravitational_radius);
 	REQUIRE(path.fate == PhotonFate::Escaped);
 

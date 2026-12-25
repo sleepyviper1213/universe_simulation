@@ -66,8 +66,18 @@ using AngularRadius  = mp_units::quantity<angular_radius[mp_units::si::radian]>;
 /// Any length in the hole's own units. For formulas that mix several kinds;
 /// functions should ask for one of the types above.
 using Length = mp_units::quantity<gravitational_radius>;
+
+/// dtau/dt: how fast a clock runs against one far away. Turns coordinate time
+/// into proper time.
+using ClockRate = mp_units::quantity<proper_time[gravitational_time] /
+									 coordinate_time[gravitational_time]>;
+/// dt/dtau, the inverse. Turns proper time into coordinate time.
+using FarAwayRate = mp_units::quantity<coordinate_time[gravitational_time] /
+									   proper_time[gravitational_time]>;
+/// As seen from far away: an angle per coordinate time.
 using AngularVelocity =
-	mp_units::quantity<mp_units::si::radian / gravitational_time>;
+	mp_units::quantity<mp_units::isq::angular_measure[mp_units::si::radian] /
+					   coordinate_time[gravitational_time]>;
 
 using Angle       = mp_units::quantity<mp_units::si::radian>;
 using Mass        = mp_units::quantity<mp_units::iau::solar_mass>;

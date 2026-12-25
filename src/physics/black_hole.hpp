@@ -28,10 +28,10 @@ inline constexpr ImpactParameter CRITICAL_IMPACT_PARAMETER =
 
 /**
  * \brief How fast a clock at rest at \p radius runs against one far away:
- * dtau/dt, 1 far away and 0 at the horizon. For a moving clock see orbit.hpp.
+ * 1 far away and 0 at the horizon. For a moving clock see orbit.hpp.
  * \pre \p radius is not inside the horizon.
  */
-double clock_rate_at_rest(Radius radius);
+ClockRate clock_rate_at_rest(Radius radius);
 
 /**
  * \brief From the time far away to the time on a clock at rest near the hole.

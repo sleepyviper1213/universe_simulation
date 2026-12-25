@@ -77,27 +77,39 @@ private:
 	Eigen::Vector3d value_ = Eigen::Vector3d::Zero();
 };
 
-/// A place, seen from the centre of the hole.
-using Position =
-	mp_units::quantity<mp_units::isq::position_vector[gravitational_radius],
-					   Vec3>;
-/// A vector without a unit: an axis, or a velocity as a fraction of light's.
-using Direction = mp_units::quantity<mp_units::one, Vec3>;
+/// Where the hole is, and what places are measured from.
+inline constexpr struct hole_centre final
+	: mp_units::absolute_point_origin<mp_units::isq::displacement> {
+} hole_centre;
 
+/// A place. Places cannot be added or scaled. Their difference is a
+/// displacement, and so is position - hole_centre.
+using Position =
+	mp_units::quantity_point<mp_units::isq::displacement[gravitational_radius],
+							 hole_centre, Vec3>;
+
+/// Which way something points: a vector of length 1, without a unit.
+QUANTITY_SPEC(unit_vector, mp_units::dimensionless,
+			  mp_units::quantity_character::vector);
+using Direction = mp_units::quantity<unit_vector[mp_units::one], Vec3>;
+
+/// The length of \p v. A scalar, so of the vector's type only the unit is left.
 template <auto Reference>
-[[nodiscard]] mp_units::quantity<Reference>
+[[nodiscard]] mp_units::quantity<mp_units::get_unit(Reference)>
 norm(const mp_units::quantity<Reference, Vec3> &v) {
 	constexpr auto UNIT = mp_units::get_unit(Reference);
-	return {v.numerical_value_in(UNIT).magnitude(), Reference};
+	return {v.numerical_value_in(UNIT).magnitude(), UNIT};
 }
 
+/// A scalar too.
 template <auto R1, auto R2>
-[[nodiscard]] mp_units::quantity<R1 * R2>
+[[nodiscard]] mp_units::quantity<mp_units::get_unit(R1) *
+								 mp_units::get_unit(R2)>
 dot(const mp_units::quantity<R1, Vec3> &a,
 	const mp_units::quantity<R2, Vec3> &b) {
-	return {a.numerical_value_in(mp_units::get_unit(R1))
-				.dot(b.numerical_value_in(mp_units::get_unit(R2))),
-			R1 * R2};
+	constexpr auto U1 = mp_units::get_unit(R1);
+	constexpr auto U2 = mp_units::get_unit(R2);
+	return {a.numerical_value_in(U1).dot(b.numerical_value_in(U2)), U1 * U2};
 }
 
 template <auto R1, auto R2>
@@ -111,8 +123,7 @@ cross(const mp_units::quantity<R1, Vec3> &a,
 
 /// The radial coordinate of \p position.
 [[nodiscard]] inline Radius radius_of(const Position &position) {
-	return {position.numerical_value_in(gravitational_radius).magnitude(),
-			gravitational_radius};
+	return norm(position - hole_centre);
 }
 
 /// The direction \p v points in. \pre \p v is not zero.
@@ -125,8 +136,17 @@ normalize(const mp_units::quantity<Reference, Vec3> &v) {
 	return {value / length, mp_units::one};
 }
 
+/// \pre The numbers are those of a vector of length 1.
 [[nodiscard]] inline Direction make_direction(double x, double y, double z) {
 	return {Vec3(x, y, z), mp_units::one};
+}
+
+/// The place at \p radius from the hole, in \p direction from its centre.
+[[nodiscard]] inline Position position_at(Radius radius,
+										  const Direction &direction) {
+	return hole_centre + direction.numerical_value_in(mp_units::one) *
+							 in_gravitational_radii(radius) *
+							 gravitational_radius;
 }
 
 } // namespace universe_simulation::physics
