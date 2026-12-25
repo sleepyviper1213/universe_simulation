@@ -1,6 +1,6 @@
 include_guard(GLOBAL)
 
-# Installs the core and physics libraries with their headers, so that another
+# Installs the core and physics libraries with their headers, and the application, so that another
 # project can use:  find_package(universe_simulation CONFIG) + universe_simulation::core
 
 include(CMakePackageConfigHelpers)
@@ -14,6 +14,12 @@ install(
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+
+# The bundle still loads Qt from where it was found; run macdeployqt on it
+# before giving it to someone else.
+if(UNIVERSE_SIMULATION_BUILD_APP)
+    install(TARGETS universe_simulation_app BUNDLE DESTINATION .)
+endif()
 
 # Headers live next to their sources. They go under include/universe_simulation/, which
 # the target puts on the include path, so "core/..." stays the spelling.

@@ -10,6 +10,7 @@ declare -A allowed=(
     [physics]="core"
     [scene]="core physics"
     [render]="core physics scene"
+    [app]="core physics scene render"
 )
 status=0
 

@@ -1,0 +1,219 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+import UniverseSimulation
+
+/// The settings, and the figures that follow from them, over the picture.
+Pane {
+    id: root
+
+    required property Simulation simulation
+    property real maximumHeight: Infinity
+
+    width: 320
+    height: Math.min(implicitHeight, maximumHeight)
+    padding: 16
+    palette {
+        windowText: "#e8e8ea"
+        text: "#e8e8ea"
+        button: "#2c2c34"
+        buttonText: "#e8e8ea"
+        mid: "#5a5a66"
+        dark: "#8a5a1c"
+        brightText: "white"
+    }
+
+    background: Rectangle {
+        color: "#a0101014"
+        border.color: "#30ffffff"
+        radius: 12
+    }
+
+    contentItem: ScrollView {
+        id: scroll
+
+        contentWidth: availableWidth
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+        ColumnLayout {
+            width: scroll.availableWidth
+            spacing: 6
+
+            Label {
+                text: qsTr("Sandbox")
+                font.bold: true
+            }
+            RowLayout {
+                Layout.fillWidth: true
+
+                Button {
+                    Layout.fillWidth: true
+                    checkable: true
+                    checked: root.simulation.paused
+                    text: checked ? qsTr("Resume") : qsTr("Pause")
+                    onToggled: root.simulation.paused = checked
+                }
+                Button {
+                    Layout.fillWidth: true
+                    text: qsTr("Reset")
+                    onClicked: root.simulation.reset()
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+
+                Repeater {
+                    // Black holes with a measured mass, in solar masses.
+                    model: [
+                        {
+                            name: "Cygnus X-1",
+                            mass: 21
+                        },
+                        {
+                            name: "Sgr A*",
+                            mass: 4.3e6
+                        },
+                        {
+                            name: "M87*",
+                            mass: 6.5e9
+                        }
+                    ]
+
+                    Button {
+                        required property var modelData
+
+                        Layout.fillWidth: true
+                        text: modelData.name
+                        onClicked: root.simulation.mass = modelData.mass
+                    }
+                }
+            }
+            SettingSlider {
+                label: qsTr("Mass")
+                valueText: qsTr("%1 M☉").arg(value.toLocaleString(Qt.locale(), "f", 0))
+                from: 3
+                to: 1e10
+                logarithmic: true
+                value: root.simulation.mass
+                onMoved: value => root.simulation.mass = value
+            }
+            SettingSlider {
+                label: qsTr("Disk radius")
+                valueText: qsTr("%1 GM/c²").arg(value.toFixed(1))
+                from: 8
+                to: 60
+                value: root.simulation.diskRadius
+                onMoved: value => root.simulation.diskRadius = value
+            }
+            SettingSlider {
+                label: qsTr("Disk colour")
+                valueText: qsTr("%1 K").arg(value.toFixed(0))
+                from: 2000
+                to: 20000
+                value: root.simulation.diskTemperature
+                onMoved: value => root.simulation.diskTemperature = value
+            }
+            SettingSlider {
+                label: qsTr("Time rate")
+                valueText: qsTr("%1 GM/c³ per s").arg(value.toFixed(0))
+                from: 0
+                to: 100
+                value: root.simulation.timeRate
+                onMoved: value => root.simulation.timeRate = value
+            }
+            SettingSlider {
+                label: qsTr("Exposure")
+                valueText: qsTr("%1×").arg(value.toFixed(2))
+                from: 0.05
+                to: 20
+                logarithmic: true
+                value: root.simulation.exposure
+                onMoved: value => root.simulation.exposure = value
+            }
+            SettingSlider {
+                label: qsTr("Field of view")
+                valueText: qsTr("%1°").arg(value.toFixed(0))
+                from: 10
+                to: 110
+                value: root.simulation.fieldOfView
+                onMoved: value => root.simulation.fieldOfView = value
+            }
+            SettingSlider {
+                label: qsTr("Resolution")
+                valueText: qsTr("%1×").arg(value.toFixed(2))
+                from: 0.25
+                to: 1
+                value: root.simulation.resolutionScale
+                onMoved: value => root.simulation.resolutionScale = value
+            }
+            Switch {
+                text: qsTr("Doppler and redshift")
+                checked: root.simulation.relativisticShift
+                onToggled: root.simulation.relativisticShift = checked
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.topMargin: 4
+                Layout.bottomMargin: 4
+                implicitHeight: 1
+                color: "#30ffffff"
+            }
+
+            Label {
+                text: qsTr("Telemetry")
+                font.bold: true
+            }
+            Figure {
+                label: qsTr("Schwarzschild radius Rₛ")
+                value: root.simulation.figures.horizon
+            }
+            Figure {
+                label: qsTr("Photon sphere")
+                value: root.simulation.figures.photonSphere
+            }
+            Figure {
+                label: qsTr("Innermost stable orbit")
+                value: root.simulation.figures.isco
+            }
+            Figure {
+                label: qsTr("Its period")
+                value: root.simulation.figures.iscoPeriod
+            }
+            Figure {
+                label: qsTr("Roche limit of a Sun-like star")
+                value: root.simulation.figures.rocheLimit
+            }
+            Figure {
+                label: qsTr("Camera distance")
+                value: root.simulation.figures.cameraDistance
+            }
+            Figure {
+                label: qsTr("Camera clock rate dτ/dt")
+                value: root.simulation.figures.clockRate
+            }
+            Figure {
+                label: qsTr("Time far away Δt")
+                value: root.simulation.figures.farTime
+            }
+            Figure {
+                label: qsTr("Time at camera Δτ")
+                value: root.simulation.figures.cameraTime
+            }
+            Figure {
+                label: qsTr("Conserved light energy")
+                value: root.simulation.figures.lightEnergy
+            }
+            Figure {
+                label: qsTr("Shadow diameter")
+                value: root.simulation.figures.shadowDiameter
+            }
+            Figure {
+                label: qsTr("Frame rate")
+                value: root.simulation.figures.frameRate
+            }
+        }
+    }
+}
