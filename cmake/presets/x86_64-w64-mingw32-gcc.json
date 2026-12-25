@@ -1,0 +1,173 @@
+{
+    "version": 6,
+    "include": [
+        "options.json",
+        "toolchains.json",
+        "testing.json"
+    ],
+    "configurePresets": [
+        {
+            "name": "x86_64-w64-mingw32-gcc",
+            "displayName": "Windows MinGW GCC",
+            "inherits": [
+                "dev-options",
+                "x86_64-w64-mingw32-gcc-toolchain"
+            ],
+            "cacheVariables": {
+                "MY_PROJECT_ENABLE_IPO": "OFF"
+            }
+        },
+        {
+            "name": "x86_64-w64-mingw32-gcc-coverage",
+            "displayName": "Windows MinGW GCC / coverage",
+            "inherits": [
+                "coverage-options",
+                "x86_64-w64-mingw32-gcc-toolchain"
+            ]
+        },
+        {
+            "name": "x86_64-w64-mingw32-gcc-analysis",
+            "displayName": "Windows MinGW GCC / analysis",
+            "inherits": [
+                "analysis-options",
+                "x86_64-w64-mingw32-gcc-toolchain"
+            ]
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "x86_64-w64-mingw32-gcc-debug",
+            "configurePreset": "x86_64-w64-mingw32-gcc",
+            "configuration": "Debug"
+        },
+        {
+            "name": "x86_64-w64-mingw32-gcc-release",
+            "configurePreset": "x86_64-w64-mingw32-gcc",
+            "configuration": "Release"
+        },
+        {
+            "name": "x86_64-w64-mingw32-gcc-relwithdebinfo",
+            "configurePreset": "x86_64-w64-mingw32-gcc",
+            "configuration": "RelWithDebInfo"
+        },
+        {
+            "name": "x86_64-w64-mingw32-gcc-coverage",
+            "configurePreset": "x86_64-w64-mingw32-gcc-coverage",
+            "configuration": "Debug"
+        },
+        {
+            "name": "x86_64-w64-mingw32-gcc-analysis",
+            "configurePreset": "x86_64-w64-mingw32-gcc-analysis",
+            "configuration": "Debug"
+        }
+    ],
+    "testPresets": [
+        {
+            "name": "x86_64-w64-mingw32-gcc-debug",
+            "inherits": "test-base",
+            "configurePreset": "x86_64-w64-mingw32-gcc",
+            "configuration": "Debug"
+        },
+        {
+            "name": "x86_64-w64-mingw32-gcc-release",
+            "inherits": "test-base",
+            "configurePreset": "x86_64-w64-mingw32-gcc",
+            "configuration": "Release"
+        },
+        {
+            "name": "x86_64-w64-mingw32-gcc-relwithdebinfo",
+            "inherits": "test-base",
+            "configurePreset": "x86_64-w64-mingw32-gcc",
+            "configuration": "RelWithDebInfo"
+        },
+        {
+            "name": "x86_64-w64-mingw32-gcc-coverage",
+            "inherits": "test-base",
+            "configurePreset": "x86_64-w64-mingw32-gcc-coverage",
+            "configuration": "Debug"
+        }
+    ],
+    "workflowPresets": [
+        {
+            "name": "x86_64-w64-mingw32-gcc-debug",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "x86_64-w64-mingw32-gcc"
+                },
+                {
+                    "type": "build",
+                    "name": "x86_64-w64-mingw32-gcc-debug"
+                },
+                {
+                    "type": "test",
+                    "name": "x86_64-w64-mingw32-gcc-debug"
+                }
+            ]
+        },
+        {
+            "name": "x86_64-w64-mingw32-gcc-release",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "x86_64-w64-mingw32-gcc"
+                },
+                {
+                    "type": "build",
+                    "name": "x86_64-w64-mingw32-gcc-release"
+                },
+                {
+                    "type": "test",
+                    "name": "x86_64-w64-mingw32-gcc-release"
+                }
+            ]
+        },
+        {
+            "name": "x86_64-w64-mingw32-gcc-relwithdebinfo",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "x86_64-w64-mingw32-gcc"
+                },
+                {
+                    "type": "build",
+                    "name": "x86_64-w64-mingw32-gcc-relwithdebinfo"
+                },
+                {
+                    "type": "test",
+                    "name": "x86_64-w64-mingw32-gcc-relwithdebinfo"
+                }
+            ]
+        },
+        {
+            "name": "x86_64-w64-mingw32-gcc-coverage",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "x86_64-w64-mingw32-gcc-coverage"
+                },
+                {
+                    "type": "build",
+                    "name": "x86_64-w64-mingw32-gcc-coverage"
+                },
+                {
+                    "type": "test",
+                    "name": "x86_64-w64-mingw32-gcc-coverage"
+                }
+            ]
+        },
+        {
+            "name": "x86_64-w64-mingw32-gcc-analysis",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "x86_64-w64-mingw32-gcc-analysis"
+                },
+                {
+                    "type": "build",
+                    "name": "x86_64-w64-mingw32-gcc-analysis"
+                }
+            ]
+        }
+    ]
+}

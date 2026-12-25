@@ -1,0 +1,23 @@
+# Build trees and caches
+build/
+.cache/
+vcpkg_installed/
+compile_commands.json
+Testing/
+__pycache__/
+
+# Local presets, editors and tools
+CMakeUserPresets.json
+.vscode/
+.vs/
+.idea/
+.claude/
+.DS_Store
+
+# Crashing inputs written by scripts/fuzz.sh
+fuzz-artifacts/
+
+# Logs and secrets
+*.log
+*.pem
+*.key

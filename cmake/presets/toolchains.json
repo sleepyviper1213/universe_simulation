@@ -1,0 +1,153 @@
+{
+    "version": 6,
+    "include": [
+        "base.json"
+    ],
+    "configurePresets": [
+        {
+            "name": "on-linux",
+            "hidden": true,
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            }
+        },
+        {
+            "name": "on-darwin",
+            "hidden": true,
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Darwin"
+            }
+        },
+        {
+            "name": "own-triplets",
+            "hidden": true,
+            "description": "The vcpkg triplets in cmake/triplets.",
+            "cacheVariables": {
+                "VCPKG_OVERLAY_TRIPLETS": "${sourceDir}/cmake/triplets"
+            }
+        },
+        {
+            "name": "x86_64-linux-gnu-gcc-toolchain",
+            "hidden": true,
+            "inherits": [
+                "on-linux",
+                "own-triplets",
+                "vcpkg-base"
+            ],
+            "cacheVariables": {
+                "VCPKG_TARGET_TRIPLET": "x64-linux-gcc",
+                "VCPKG_CHAINLOAD_TOOLCHAIN_FILE": "${sourceDir}/cmake/toolchains/x86_64-linux-gnu-gcc.cmake"
+            },
+            "environment": {
+                "VCPKG_FORCE_SYSTEM_BINARIES": "1"
+            },
+            "generator": "Ninja Multi-Config"
+        },
+        {
+            "name": "x86_64-linux-gnu-clang-toolchain",
+            "hidden": true,
+            "inherits": [
+                "on-linux",
+                "own-triplets",
+                "vcpkg-base"
+            ],
+            "cacheVariables": {
+                "VCPKG_TARGET_TRIPLET": "x64-linux-clang",
+                "VCPKG_CHAINLOAD_TOOLCHAIN_FILE": "${sourceDir}/cmake/toolchains/x86_64-linux-gnu-clang.cmake"
+            },
+            "environment": {
+                "VCPKG_FORCE_SYSTEM_BINARIES": "1"
+            },
+            "generator": "Ninja Multi-Config"
+        },
+        {
+            "name": "aarch64-apple-darwin-llvm-toolchain",
+            "hidden": true,
+            "inherits": [
+                "on-darwin",
+                "own-triplets",
+                "vcpkg-base"
+            ],
+            "cacheVariables": {
+                "CMAKE_OSX_ARCHITECTURES": "arm64",
+                "VCPKG_TARGET_TRIPLET": "arm64-osx-llvm",
+                "VCPKG_HOST_TRIPLET": "arm64-osx-llvm",
+                "VCPKG_CHAINLOAD_TOOLCHAIN_FILE": "${sourceDir}/cmake/toolchains/homebrew-llvm.cmake"
+            },
+            "environment": {
+                "VCPKG_FORCE_SYSTEM_BINARIES": "1"
+            },
+            "generator": "Ninja Multi-Config"
+        },
+        {
+            "name": "asan-deps-gcc",
+            "hidden": true,
+            "description": "Dependencies built with -fsanitize=address, so library and code agree on container annotations.",
+            "inherits": "own-triplets",
+            "cacheVariables": {
+                "VCPKG_TARGET_TRIPLET": "x64-linux-gcc-asan"
+            }
+        },
+        {
+            "name": "asan-deps-clang",
+            "hidden": true,
+            "description": "Dependencies built with -fsanitize=address, so library and code agree on container annotations.",
+            "inherits": "own-triplets",
+            "cacheVariables": {
+                "VCPKG_TARGET_TRIPLET": "x64-linux-clang-asan"
+            }
+        },
+        {
+            "name": "asan-deps-macos",
+            "hidden": true,
+            "description": "Dependencies built with -fsanitize=address, so library and code agree on container annotations.",
+            "inherits": "own-triplets",
+            "cacheVariables": {
+                "VCPKG_TARGET_TRIPLET": "arm64-osx-llvm-asan",
+                "VCPKG_HOST_TRIPLET": "arm64-osx-llvm"
+            }
+        },
+        {
+            "name": "on-windows",
+            "hidden": true,
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Windows"
+            }
+        },
+        {
+            "name": "x86_64-w64-mingw32-gcc-toolchain",
+            "hidden": true,
+            "inherits": [
+                "on-windows",
+                "own-triplets",
+                "vcpkg-base"
+            ],
+            "cacheVariables": {
+                "CMAKE_CXX_COMPILER": "g++",
+                "VCPKG_TARGET_TRIPLET": "x64-mingw-static",
+                "VCPKG_HOST_TRIPLET": "x64-mingw-static"
+            },
+            "generator": "Ninja Multi-Config"
+        },
+        {
+            "name": "x86_64-pc-windows-msvc-cl-toolchain",
+            "hidden": true,
+            "inherits": [
+                "on-windows",
+                "vcpkg-base"
+            ],
+            "generator": "Visual Studio 18 2026",
+            "architecture": "x64",
+            "cacheVariables": {
+                "VCPKG_TARGET_TRIPLET": "x64-windows",
+                "VCPKG_HOST_TRIPLET": "x64-windows"
+            }
+        }
+    ]
+}

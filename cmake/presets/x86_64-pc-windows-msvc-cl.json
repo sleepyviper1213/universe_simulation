@@ -1,0 +1,140 @@
+{
+    "version": 6,
+    "include": [
+        "options.json",
+        "toolchains.json",
+        "testing.json"
+    ],
+    "configurePresets": [
+        {
+            "name": "x86_64-pc-windows-msvc-cl",
+            "displayName": "Windows MSVC",
+            "inherits": [
+                "dev-options",
+                "x86_64-pc-windows-msvc-cl-toolchain"
+            ],
+            "cacheVariables": {
+                "CMAKE_CONFIGURATION_TYPES": "Debug;Release;RelWithDebInfo;AddressSanitizer",
+                "MY_PROJECT_SANITIZER": "AUTO;Address"
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "x86_64-pc-windows-msvc-cl-debug",
+            "configurePreset": "x86_64-pc-windows-msvc-cl",
+            "configuration": "Debug"
+        },
+        {
+            "name": "x86_64-pc-windows-msvc-cl-release",
+            "configurePreset": "x86_64-pc-windows-msvc-cl",
+            "configuration": "Release"
+        },
+        {
+            "name": "x86_64-pc-windows-msvc-cl-relwithdebinfo",
+            "configurePreset": "x86_64-pc-windows-msvc-cl",
+            "configuration": "RelWithDebInfo"
+        },
+        {
+            "name": "x86_64-pc-windows-msvc-cl-asan",
+            "configurePreset": "x86_64-pc-windows-msvc-cl",
+            "configuration": "AddressSanitizer"
+        }
+    ],
+    "testPresets": [
+        {
+            "name": "x86_64-pc-windows-msvc-cl-debug",
+            "inherits": "test-base",
+            "configurePreset": "x86_64-pc-windows-msvc-cl",
+            "configuration": "Debug"
+        },
+        {
+            "name": "x86_64-pc-windows-msvc-cl-release",
+            "inherits": "test-base",
+            "configurePreset": "x86_64-pc-windows-msvc-cl",
+            "configuration": "Release"
+        },
+        {
+            "name": "x86_64-pc-windows-msvc-cl-relwithdebinfo",
+            "inherits": "test-base",
+            "configurePreset": "x86_64-pc-windows-msvc-cl",
+            "configuration": "RelWithDebInfo"
+        },
+        {
+            "name": "x86_64-pc-windows-msvc-cl-asan",
+            "inherits": "asan-test-base",
+            "configurePreset": "x86_64-pc-windows-msvc-cl",
+            "configuration": "AddressSanitizer"
+        }
+    ],
+    "workflowPresets": [
+        {
+            "name": "x86_64-pc-windows-msvc-cl-debug",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "x86_64-pc-windows-msvc-cl"
+                },
+                {
+                    "type": "build",
+                    "name": "x86_64-pc-windows-msvc-cl-debug"
+                },
+                {
+                    "type": "test",
+                    "name": "x86_64-pc-windows-msvc-cl-debug"
+                }
+            ]
+        },
+        {
+            "name": "x86_64-pc-windows-msvc-cl-release",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "x86_64-pc-windows-msvc-cl"
+                },
+                {
+                    "type": "build",
+                    "name": "x86_64-pc-windows-msvc-cl-release"
+                },
+                {
+                    "type": "test",
+                    "name": "x86_64-pc-windows-msvc-cl-release"
+                }
+            ]
+        },
+        {
+            "name": "x86_64-pc-windows-msvc-cl-relwithdebinfo",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "x86_64-pc-windows-msvc-cl"
+                },
+                {
+                    "type": "build",
+                    "name": "x86_64-pc-windows-msvc-cl-relwithdebinfo"
+                },
+                {
+                    "type": "test",
+                    "name": "x86_64-pc-windows-msvc-cl-relwithdebinfo"
+                }
+            ]
+        },
+        {
+            "name": "x86_64-pc-windows-msvc-cl-asan",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "x86_64-pc-windows-msvc-cl"
+                },
+                {
+                    "type": "build",
+                    "name": "x86_64-pc-windows-msvc-cl-asan"
+                },
+                {
+                    "type": "test",
+                    "name": "x86_64-pc-windows-msvc-cl-asan"
+                }
+            ]
+        }
+    ]
+}

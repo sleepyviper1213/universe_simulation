@@ -1,0 +1,48 @@
+{
+    "version": 6,
+    "include": [
+        "base.json"
+    ],
+    "configurePresets": [
+        {
+            "name": "dev-options",
+            "hidden": true,
+            "description": "Day-to-day iteration: Debug, Release and RelWithDebInfo; LTO for the optimised configurations.",
+            "inherits": "vcpkg-base",
+            "cacheVariables": {
+                "MY_PROJECT_ENABLE_CCACHE": "ON",
+                "MY_PROJECT_ENABLE_COVERAGE": "OFF",
+                "MY_PROJECT_ENABLE_IPO": "ON",
+                "MY_PROJECT_HARDENING": "ON",
+                "MY_PROJECT_WARNINGS_AS_ERRORS": "OFF"
+            }
+        },
+        {
+            "name": "coverage-options",
+            "hidden": true,
+            "description": "Debug only, instrumented for coverage.",
+            "inherits": "vcpkg-base",
+            "cacheVariables": {
+                "CMAKE_CONFIGURATION_TYPES": "Debug",
+                "MY_PROJECT_ENABLE_COVERAGE": "ON",
+                "MY_PROJECT_SANITIZER": "OFF",
+                "MY_PROJECT_ENABLE_CCACHE": "OFF",
+                "MY_PROJECT_ENABLE_IPO": "OFF"
+            }
+        },
+        {
+            "name": "analysis-options",
+            "hidden": true,
+            "description": "clang-tidy and cppcheck run as compiler launchers over one Debug configuration: building is analysing.",
+            "inherits": "vcpkg-base",
+            "cacheVariables": {
+                "CMAKE_CONFIGURATION_TYPES": "Debug",
+                "MY_PROJECT_ENABLE_CLANG_TIDY": "ON",
+                "MY_PROJECT_ENABLE_CPPCHECK": "ON",
+                "MY_PROJECT_SANITIZER": "OFF",
+                "MY_PROJECT_ENABLE_IPO": "OFF",
+                "MY_PROJECT_ENABLE_CCACHE": "ON"
+            }
+        }
+    ]
+}

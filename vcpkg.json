@@ -1,0 +1,10 @@
+{
+  "builtin-baseline": "177e8175121536d414f405ed8b3099b325a42638",
+  "dependencies": [
+    "benchmark",
+    "catch2",
+    "cli11",
+    "fmt",
+    "spdlog"
+  ]
+}

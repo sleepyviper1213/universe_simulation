@@ -1,0 +1,101 @@
+include_guard(GLOBAL)
+
+# ---------------------------------------------------------------------------
+# Options
+# ---------------------------------------------------------------------------
+
+option(MY_PROJECT_BUILD_TESTS "Build the unit tests and fuzz harnesses" ${PROJECT_IS_TOP_LEVEL})
+option(MY_PROJECT_BUILD_BENCHMARKS "Build the benchmarks" ${PROJECT_IS_TOP_LEVEL})
+option(MY_PROJECT_INSTALL "Generate the install and package targets" ${PROJECT_IS_TOP_LEVEL})
+option(MY_PROJECT_ENABLE_CCACHE
+       "Use ccache as the compiler launcher when found" ${PROJECT_IS_TOP_LEVEL})
+option(MY_PROJECT_ENABLE_IPO
+       "Enable IPO/LTO on the Release configuration (still gated by check_ipo_supported)"
+       ${PROJECT_IS_TOP_LEVEL})
+option(MY_PROJECT_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
+# The environment can set it too: a workflow preset takes no -D flag, which is
+# how CI turns it on. It wins over the preset's value.
+if(DEFINED ENV{MY_PROJECT_WARNINGS_AS_ERRORS})
+    set(MY_PROJECT_WARNINGS_AS_ERRORS "$ENV{MY_PROJECT_WARNINGS_AS_ERRORS}")
+endif()
+option(MY_PROJECT_ENABLE_COVERAGE "Instrument for coverage reporting" OFF)
+option(MY_PROJECT_ENABLE_CLANG_TIDY "Run clang-tidy while compiling" OFF)
+option(MY_PROJECT_ENABLE_CPPCHECK "Run cppcheck while compiling" OFF)
+option(MY_PROJECT_BUILD_FUZZERS
+       "Link test/fuzz with libFuzzer and instrument the code for it and UBSan (Clang only)" OFF)
+option(MY_PROJECT_WARN_UNSAFE_BUFFERS
+       "Enable Clang -Wunsafe-buffer-usage (noisy; never promoted to error)" OFF)
+
+# ON / fast enable hardening with libc++'s fast mode. It does not undefine
+# NDEBUG: a raw assert() stays compiled out of a configuration that defines it.
+# See Hardening.cmake. Measure before shipping a hot path with or without it.
+set(MY_PROJECT_HARDENING
+    "ON"
+    CACHE STRING "Hardening level: OFF | ON | none | fast | extensive | debug")
+set_property(CACHE MY_PROJECT_HARDENING PROPERTY STRINGS OFF ON none fast extensive debug)
+
+option(MY_PROJECT_HARDENING_UBSAN_TRAP
+       "Trap on undefined behaviour in configurations that run no sanitizer (Clang/GCC; costs speed)" OFF)
+
+# AUTO builds Debug and RelWithDebInfo with ASan+UBSan, for top-level GCC/Clang
+# builds when a link probe shows them working (cmake/sanitizers/Auto.cmake).
+# The other values register configurations of their own and can follow AUTO in a
+# list (AUTO;Thread). TSan cannot share a binary with ASan.
+set(MY_PROJECT_SANITIZER
+    "AUTO"
+    CACHE STRING
+          "Which sanitizer configs to register (';'-separated): AUTO | OFF | Address | Thread | Undefined | Realtime")
+set_property(CACHE MY_PROJECT_SANITIZER PROPERTY STRINGS AUTO OFF Address Thread Undefined Realtime)
+
+# ---------------------------------------------------------------------------
+# Language / visibility / build type
+# ---------------------------------------------------------------------------
+
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
+    message(FATAL_ERROR
+        "In-source builds are not allowed. Delete CMakeCache.txt and CMakeFiles, "
+        "then use a preset (cmake --list-presets) or: cmake -S . -B build")
+endif()
+
+if(PROJECT_IS_TOP_LEVEL
+   AND NOT CMAKE_CONFIGURATION_TYPES
+   AND NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE
+        Release
+        CACHE STRING "Build type" FORCE)
+endif()
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+set(CMAKE_CXX_VISIBILITY_PRESET hidden)
+set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
+
+if(PROJECT_IS_TOP_LEVEL)
+    set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+    set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+    set(CMAKE_COLOR_DIAGNOSTICS ON)
+endif()
+
+# <windows.h> defines min() and max() macros that break std::min and std::max.
+if(WIN32)
+    add_compile_definitions(NOMINMAX)
+endif()
+
+# The dependencies are static on MinGW (x64-mingw-static); link GCC's runtime
+# statically too. Otherwise a program loads the first libstdc++-6.dll on PATH,
+# which in Git Bash is Git's older one, and does not start (0xc0000139).
+if(MINGW)
+    add_link_options(-static)
+endif()
+
+include(${CMAKE_CURRENT_LIST_DIR}/CCache.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/Linker.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/InterProceduralOptimisation.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/Sanitizers.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/StaticAnalyzers.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/Warnings.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/Hardening.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/Coverage.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/Fuzzing.cmake)
