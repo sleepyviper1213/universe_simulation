@@ -1,6 +1,7 @@
 # What is on screen: the camera, the settings and the clock.
 add_library(universe_simulation_scene STATIC
-    orbit_camera.cpp)
+    orbit_camera.cpp
+    scene.cpp)
 add_library(universe_simulation::scene ALIAS universe_simulation_scene)
 target_link_libraries(universe_simulation_scene PUBLIC universe_simulation::physics)
 

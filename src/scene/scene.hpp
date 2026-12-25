@@ -1,6 +1,5 @@
 #pragma once
 
-#include "core/error/verify.hpp"
 #include "orbit_camera.hpp"
 #include "physics/black_hole.hpp"
 #include "physics/units.hpp"
@@ -50,13 +49,7 @@ struct Scene {
 	physics::ProperTime camera_time = 0.0 * physics::gravitational_time;
 
 	/// Let \p elapsed of wall clock pass. \pre It is not negative.
-	void advance(physics::WallTime elapsed) {
-		UNIVERSE_SIMULATION_VERIFY(elapsed >= 0.0 * mp_units::si::second);
-		if (settings.paused) return;
-		const physics::CoordinateTime step = elapsed * settings.time_rate;
-		time += step;
-		camera_time += physics::elapsed_at_rest(camera.distance(), step);
-	}
+	void advance(physics::WallTime elapsed);
 };
 
 } // namespace universe_simulation::scene
