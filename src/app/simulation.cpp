@@ -168,13 +168,11 @@ void Simulation::set_exposure(double exposure) {
 	assign(scene_.settings.exposure, exposure);
 }
 
-double Simulation::resolution_scale() const {
-	return scene_.settings.resolution_scale;
-}
+double Simulation::render_scale() const { return scene_.settings.render_scale; }
 
-void Simulation::set_resolution_scale(double scale) {
+void Simulation::set_render_scale(double scale) {
 	UNIVERSE_SIMULATION_VERIFY(scale > 0.0 && scale <= 1.0);
-	assign(scene_.settings.resolution_scale, scale);
+	assign(scene_.settings.render_scale, scale);
 }
 
 bool Simulation::relativistic_shift() const {
@@ -221,14 +219,18 @@ void Simulation::refresh_figures() {
 	figures_.camera_time = format_duration(scale.to_si(scene_.camera_time));
 	const physics::Radius roche = physics::roche_limit(
 		scene_.settings.mass, STAR_DENSITY, physics::Cohesion::Fluid);
-	figures_.roche_limit  = roche > physics::HORIZON_RADIUS
-								? length(roche)
-								: tr("inside the horizon");
-	figures_.light_energy = tr("1 ± %1").arg(
-		physics::grazing_energy_drift(distance, double{render::RELATIVE_STEP}),
-		0,
-		'e',
-		1);
+	figures_.roche_limit = roche > physics::HORIZON_RADIUS
+							   ? length(roche)
+							   : tr("inside the horizon");
+	figures_.light_energy =
+		tr("1 ± %1").arg(physics::grazing_energy_drift(
+							 distance,
+							 {.near_hole = double{render::RELATIVE_STEP},
+							  .growth    = double{render::RELATIVE_STEP_GROWTH},
+							  .far_away  = double{render::MAX_RELATIVE_STEP}}),
+						 0,
+						 'e',
+						 1);
 	figures_.shadow_diameter =
 		tr("%1°").arg(shadow_diameter.numerical_value_in(degree), 0, 'f', 2);
 	figures_.frame_rate = tr("%1 fps").arg(rate, 0, 'f', 0);

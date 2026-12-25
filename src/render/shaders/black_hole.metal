@@ -56,6 +56,28 @@ static Photon advance_photon(Photon p, float h_squared, float dt) {
 	return next;
 }
 
+/// Where the step of length \p dt from \p a to \p b passes the plane y = 0. The
+/// steps are too long for a straight line: this follows the cubic through both
+/// ends that has their velocities.
+static Photon cross_disk_plane(Photon a, Photon b, float dt) {
+	const float3 chord = b.position - a.position;
+	const float3 start = a.velocity * dt;
+	const float3 bend  = 3.0f * chord - 2.0f * start - b.velocity * dt;
+	const float3 twist = start + b.velocity * dt - 2.0f * chord;
+
+	float t = -a.position.y / chord.y;
+	for (int i = 0; i < 2; ++i) { // Newton's method
+		const float y =
+			((twist.y * t + bend.y) * t + start.y) * t + a.position.y;
+		const float slope = (3.0f * twist.y * t + 2.0f * bend.y) * t + start.y;
+		t                 = clamp(t - y / slope, 0.0f, 1.0f);
+	}
+	Photon hit;
+	hit.position = ((twist * t + bend) * t + start) * t + a.position;
+	hit.velocity = ((3.0f * twist * t + 2.0f * bend) * t + start) / dt;
+	return hit;
+}
+
 // ---------------------------------------------------------------------------
 // Noise
 // ---------------------------------------------------------------------------
@@ -278,16 +300,13 @@ static float3 trace(Photon photon, constant FrameUniforms &frame) {
 			dot(photon.position, photon.velocity) > 0.0f)
 			return color + transmittance * sky(normalize(photon.velocity));
 
-		const Photon next =
-			advance_photon(photon, h_squared, RELATIVE_STEP * radius);
-		const float y0 = photon.position.y;
-		const float y1 = next.position.y;
-		if ((y0 > 0.0f) != (y1 > 0.0f)) {
-			const float t = y0 / (y0 - y1);
-			Photon hit;
-			hit.position       = mix(photon.position, next.position, t);
-			hit.velocity       = mix(photon.velocity, next.velocity, t);
-			const float4 layer = shade_disk(hit, frame);
+		const float dt    = radius * clamp(RELATIVE_STEP_GROWTH * radius,
+										   RELATIVE_STEP,
+										   MAX_RELATIVE_STEP);
+		const Photon next = advance_photon(photon, h_squared, dt);
+		if ((photon.position.y > 0.0f) != (next.position.y > 0.0f)) {
+			const float4 layer =
+				shade_disk(cross_disk_plane(photon, next, dt), frame);
 			color += transmittance * layer.xyz;
 			transmittance *= 1.0f - layer.w;
 		}

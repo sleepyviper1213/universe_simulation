@@ -141,12 +141,12 @@ Pane {
                 onMoved: value => root.simulation.fieldOfView = value
             }
             SettingSlider {
-                label: qsTr("Resolution")
+                label: qsTr("Render scale")
                 valueText: qsTr("%1×").arg(value.toFixed(2))
                 from: 0.25
                 to: 1
-                value: root.simulation.resolutionScale
-                onMoved: value => root.simulation.resolutionScale = value
+                value: root.simulation.renderScale
+                onMoved: value => root.simulation.renderScale = value
             }
             Switch {
                 text: qsTr("Doppler and redshift")

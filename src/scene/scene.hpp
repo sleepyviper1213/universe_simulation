@@ -32,7 +32,8 @@ struct Settings {
 	mp_units::quantity<mp_units::si::degree> field_of_view =
 		50.0 * mp_units::si::degree;
 	/// Rendered pixels per screen pixel, along each axis.
-	double resolution_scale = 1.0;
+	/// Half: on a Retina display one ray per point, a quarter of the work.
+	double render_scale = 0.5;
 	/// Whether the clock stands still.
 	bool paused = false;
 };

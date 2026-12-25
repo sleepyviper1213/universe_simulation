@@ -9,6 +9,7 @@
 #include <mp-units/framework.h>
 #include <mp-units/systems/si.h>
 
+#include <algorithm>
 #include <cmath>
 
 namespace universe_simulation::physics {
@@ -52,6 +53,11 @@ PathAcceleration acceleration(const Position &position, Area h_squared) {
 }
 } // namespace
 
+double RelativeStep::at(Radius radius) const {
+	return std::clamp(
+		growth * in_gravitational_radii(radius), near_hole, far_away);
+}
+
 PhotonState launch_photon(const Position &position,
 						  const Direction &direction) {
 	UNIVERSE_SIMULATION_VERIFY(radius_of(position) > HORIZON_RADIUS);
@@ -89,9 +95,11 @@ PhotonState advance_photon(const PhotonState &state, PathParameter step) {
 }
 
 PhotonPath trace_photon(PhotonState state, Radius escape_radius,
-						double relative_step) {
+						const RelativeStep &relative_step) {
 	UNIVERSE_SIMULATION_VERIFY(escape_radius > HORIZON_RADIUS);
-	UNIVERSE_SIMULATION_VERIFY(relative_step > 0.0);
+	UNIVERSE_SIMULATION_VERIFY(relative_step.near_hole > 0.0);
+	UNIVERSE_SIMULATION_VERIFY(relative_step.far_away >=
+							   relative_step.near_hole);
 	for (int i = 0; i < MAX_STEPS; ++i) {
 		const Radius radius = radius_of(state.position);
 		if (radius <= HORIZON_RADIUS)
@@ -100,12 +108,14 @@ PhotonPath trace_photon(PhotonState state, Radius escape_radius,
 								  state.velocity) > 0.0 * gravitational_radius;
 		if (radius >= escape_radius && outwards)
 			return {.fate = PhotonFate::Escaped, .end = state};
-		state = advance_photon(state, Length(relative_step * radius));
+		state =
+			advance_photon(state, Length(relative_step.at(radius) * radius));
 	}
 	return {.fate = PhotonFate::Undecided, .end = state};
 }
 
-double grazing_energy_drift(Radius observer, double relative_step) {
+double grazing_energy_drift(Radius observer,
+							const RelativeStep &relative_step) {
 	UNIVERSE_SIMULATION_VERIFY(observer > PHOTON_SPHERE_RADIUS);
 	const double angle =
 		1.01 * shadow_angular_radius(observer).numerical_value_in(

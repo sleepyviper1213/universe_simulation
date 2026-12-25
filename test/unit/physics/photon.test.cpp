@@ -98,8 +98,20 @@ TEST_CASE("Light keeps its energy along the way", "[photon]") {
 
 TEST_CASE("The energy drift shrinks with the step", "[photon]") {
 	const physics::Radius observer = 40.0 * gravitational_radius;
-	const double coarse = physics::grazing_energy_drift(observer, 0.08);
-	const double fine   = physics::grazing_energy_drift(observer, 0.02);
+	const double coarse =
+		physics::grazing_energy_drift(observer, {.near_hole = 0.08});
+	const double fine =
+		physics::grazing_energy_drift(observer, {.near_hole = 0.02});
 	CHECK(coarse < 1e-3);
 	CHECK(fine < coarse / 100.0);
+}
+
+TEST_CASE("A step grows with the radius, within its limits", "[photon]") {
+	const physics::RelativeStep step{
+		.near_hole = 0.08, .growth = 0.01, .far_away = 0.25};
+	CHECK_THAT(step.at(3.0 * gravitational_radius), WithinAbs(0.08, 1e-12));
+	CHECK_THAT(step.at(20.0 * gravitational_radius), WithinAbs(0.2, 1e-12));
+	CHECK_THAT(step.at(90.0 * gravitational_radius), WithinAbs(0.25, 1e-12));
+	CHECK(physics::grazing_energy_drift(40.0 * gravitational_radius, step) <
+		  1e-3);
 }

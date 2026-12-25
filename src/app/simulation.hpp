@@ -68,8 +68,8 @@ class Simulation : public QObject {
 				   NOTIFY settings_changed)
 	Q_PROPERTY(double exposure READ exposure WRITE set_exposure NOTIFY
 				   settings_changed)
-	Q_PROPERTY(double resolutionScale READ resolution_scale WRITE
-				   set_resolution_scale NOTIFY settings_changed)
+	Q_PROPERTY(double renderScale READ render_scale WRITE set_render_scale
+				   NOTIFY settings_changed)
 	Q_PROPERTY(bool relativisticShift READ relativistic_shift WRITE
 				   set_relativistic_shift NOTIFY settings_changed)
 	Q_PROPERTY(bool paused READ paused WRITE set_paused NOTIFY settings_changed)
@@ -107,8 +107,8 @@ public:
 	void set_field_of_view(double degrees);
 	[[nodiscard]] double exposure() const;
 	void set_exposure(double exposure);
-	[[nodiscard]] double resolution_scale() const;
-	void set_resolution_scale(double scale);
+	[[nodiscard]] double render_scale() const;
+	void set_render_scale(double scale);
 	[[nodiscard]] bool relativistic_shift() const;
 	void set_relativistic_shift(bool on);
 	[[nodiscard]] bool paused() const;

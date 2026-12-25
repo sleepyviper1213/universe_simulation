@@ -78,7 +78,7 @@ void BlackHoleView::synchronize() {
 		QSizeF(window()->size()) * window()->effectiveDevicePixelRatio();
 	renderer_->set_frame(
 		{.uniforms = render::make_frame_uniforms(simulation_->scene()),
-		 .image    = to_pixels(viewport * simulation_->resolution_scale()),
+		 .image    = to_pixels(viewport * simulation_->render_scale()),
 		 .viewport = to_pixels(viewport)});
 }
 

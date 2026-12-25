@@ -48,6 +48,18 @@ struct PhotonPath {
 	PhotonState end;
 };
 
+/// Length of an integration step as a fraction of the radius. It may grow with
+/// the radius, for light bends ever less further out.
+struct RelativeStep {
+	double near_hole = 0.01;
+	/// Fraction per GM/c^2 of radius, once that is more than \p near_hole.
+	double growth = 0.0;
+	/// Never more than this.
+	double far_away = near_hole;
+
+	[[nodiscard]] double at(Radius radius) const;
+};
+
 /**
  * \brief The light ray an observer at rest at \p position sees when looking
  * along \p direction, followed backwards in time.
@@ -71,11 +83,11 @@ PhotonState advance_photon(const PhotonState &state, PathParameter step);
 /**
  * \brief Follow a photon until it crosses the horizon or, moving outwards,
  * passes \p escape_radius.
- * \param relative_step Length of a step as a fraction of the radius.
- * \pre \p escape_radius is outside the horizon and \p relative_step positive.
+ * \pre \p escape_radius is outside the horizon and \p relative_step positive,
+ * and no smaller far away than near the hole.
  */
 PhotonPath trace_photon(PhotonState state, Radius escape_radius,
-						double relative_step = 0.01);
+						const RelativeStep &relative_step = {});
 
 /**
  * \brief Relative change of the conserved energy over a whole path, for light
@@ -83,6 +95,6 @@ PhotonPath trace_photon(PhotonState state, Radius escape_radius,
  * \param relative_step As for trace_photon().
  * \pre \p observer is outside the photon sphere.
  */
-double grazing_energy_drift(Radius observer, double relative_step);
+double grazing_energy_drift(Radius observer, const RelativeStep &relative_step);
 
 } // namespace universe_simulation::physics
