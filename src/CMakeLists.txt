@@ -1,8 +1,9 @@
 # One directory per target; dependencies point strictly downward:
 #
-#     core
+#     physics ──► core
 #
-# Include paths are rooted at src/, so a header is always included by its
-# module-qualified path ("core/error/failure.hpp"). When you add a module,
-# add it to scripts/ci/check_layering.sh too.
+# A header in the same directory is included by its name alone ("units.hpp"), any
+# other by its path from src/ ("physics/units.hpp"). When you add a module, add it
+# to scripts/ci/check_layering.sh too.
 add_subdirectory(core)
+add_subdirectory(physics)

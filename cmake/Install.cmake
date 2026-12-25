@@ -1,7 +1,7 @@
 include_guard(GLOBAL)
 
-# Installs the core library and its headers, so that another project can use:
-#  find_package(universe_simulation CONFIG) + universe_simulation::core
+# Installs the core and physics libraries with their headers, so that another
+# project can use:  find_package(universe_simulation CONFIG) + universe_simulation::core
 
 include(CMakePackageConfigHelpers)
 include(GNUInstallDirs)
@@ -9,7 +9,7 @@ include(GNUInstallDirs)
 set(_prj_cmake_dir "${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME}")
 
 install(
-    TARGETS universe_simulation_core
+    TARGETS universe_simulation_core universe_simulation_physics
     EXPORT universe_simulationTargets
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
@@ -18,7 +18,7 @@ install(
 # Headers live next to their sources. They go under include/universe_simulation/, which
 # the target puts on the include path, so "core/..." stays the spelling.
 install(
-    DIRECTORY ${PROJECT_SOURCE_DIR}/src/core
+    DIRECTORY ${PROJECT_SOURCE_DIR}/src/core ${PROJECT_SOURCE_DIR}/src/physics
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${PROJECT_NAME}
     FILES_MATCHING
     PATTERN "*.hpp")

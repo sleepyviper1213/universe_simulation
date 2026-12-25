@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../.."
 # module: modules it may include, besides itself
 declare -A allowed=(
     [core]=""
-    [app]="core"
+    [physics]="core"
 )
 status=0
 

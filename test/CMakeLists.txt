@@ -3,10 +3,12 @@ include(Catch)
 
 add_executable(universe_simulation_unit_test
     unit/core/error/must.test.cpp
-    unit/core/error/verify.test.cpp)
+    unit/core/error/verify.test.cpp
+    unit/physics/black_hole.test.cpp)
 target_link_libraries(universe_simulation_unit_test PRIVATE
     Catch2::Catch2WithMain
-    universe_simulation::core)
+    universe_simulation::core
+    universe_simulation::physics)
 set_warnings(universe_simulation_unit_test)
 enable_coverage(universe_simulation_unit_test)
 copy_sanitizer_runtime(universe_simulation_unit_test)
