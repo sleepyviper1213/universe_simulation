@@ -8,6 +8,7 @@ cd "$(dirname "$0")/../.."
 declare -A allowed=(
     [core]=""
     [physics]="core"
+    [scene]="core physics"
 )
 status=0
 

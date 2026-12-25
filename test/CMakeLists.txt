@@ -8,11 +8,13 @@ add_executable(universe_simulation_unit_test
     unit/physics/orbit.test.cpp
     unit/physics/photon.test.cpp
     unit/physics/roche.test.cpp
-    unit/physics/runge_kutta.test.cpp)
+    unit/physics/runge_kutta.test.cpp
+    unit/scene/orbit_camera.test.cpp
+    unit/scene/scene.test.cpp)
 target_link_libraries(universe_simulation_unit_test PRIVATE
     Catch2::Catch2WithMain
     universe_simulation::core
-    universe_simulation::physics)
+    universe_simulation::scene)
 set_warnings(universe_simulation_unit_test)
 enable_coverage(universe_simulation_unit_test)
 copy_sanitizer_runtime(universe_simulation_unit_test)
