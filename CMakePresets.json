@@ -5,10 +5,6 @@
         "cmake/presets/options.json",
         "cmake/presets/toolchains.json",
         "cmake/presets/testing.json",
-        "cmake/presets/x86_64-linux-gnu-gcc.json",
-        "cmake/presets/x86_64-linux-gnu-clang.json",
-        "cmake/presets/aarch64-apple-darwin-llvm.json",
-        "cmake/presets/x86_64-w64-mingw32-gcc.json",
-        "cmake/presets/x86_64-pc-windows-msvc-cl.json"
+        "cmake/presets/aarch64-apple-darwin-llvm.json"
     ]
 }
