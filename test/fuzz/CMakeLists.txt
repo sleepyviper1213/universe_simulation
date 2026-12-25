@@ -28,4 +28,4 @@ function(universe_simulation_add_fuzzer name)
              COMMAND ${target} ${replay_args} "${CMAKE_CURRENT_SOURCE_DIR}/corpus/${name}")
 endfunction()
 
-universe_simulation_add_fuzzer(parse_integer LIBS universe_simulation::core)
+# None yet: universe_simulation_add_fuzzer(<name> LIBS <library>)

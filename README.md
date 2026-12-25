@@ -79,7 +79,7 @@ cmake/         build modules, presets, toolchains and vcpkg triplets
 scripts/       fuzzing and CI helpers
 ```
 
-Includes are rooted at `src/`, for example `#include "core/utils/parse_integer.hpp"`.
+Includes are rooted at `src/`, for example `#include "core/error/failure.hpp"`.
 `scripts/ci/check_layering.sh` fails if a module includes one above it; list new
 modules there.
 

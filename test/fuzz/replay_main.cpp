@@ -1,6 +1,6 @@
 // Runs a fuzz harness over files, for builds without libFuzzer.
 //
-//     universe_simulation_fuzz_parse_integer <file or directory>...
+//     universe_simulation_fuzz_<name> <file or directory>...
 //
 // Each file is one input to LLVMFuzzerTestOneInput(), as libFuzzer would pass
 // it. A failing input aborts (sanitizer report or require()), so reaching

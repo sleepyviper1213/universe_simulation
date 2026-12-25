@@ -1,7 +1,7 @@
 include_guard(GLOBAL)
 
-# Installs the core library, its headers and the application, so that another
-# project can use:  find_package(universe_simulation CONFIG) + universe_simulation::core
+# Installs the core library and its headers, so that another project can use:
+#  find_package(universe_simulation CONFIG) + universe_simulation::core
 
 include(CMakePackageConfigHelpers)
 include(GNUInstallDirs)
@@ -9,7 +9,7 @@ include(GNUInstallDirs)
 set(_prj_cmake_dir "${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME}")
 
 install(
-    TARGETS universe_simulation_core universe_simulation_app
+    TARGETS universe_simulation_core
     EXPORT universe_simulationTargets
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}

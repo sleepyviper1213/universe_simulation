@@ -2,10 +2,8 @@
 include(Catch)
 
 add_executable(universe_simulation_unit_test
-    unit/core/config.test.cpp
     unit/core/error/must.test.cpp
-    unit/core/error/verify.test.cpp
-    unit/core/utils/parse_integer.test.cpp)
+    unit/core/error/verify.test.cpp)
 target_link_libraries(universe_simulation_unit_test PRIVATE
     Catch2::Catch2WithMain
     universe_simulation::core)
@@ -30,9 +28,9 @@ endforeach()
 set_tests_properties(verify.abort PROPERTIES
     PASS_REGULAR_EXPRESSION "VERIFY failed: argc < 0.*verify_abort.cpp:.*the reason")
 set_tests_properties(must.abort PROPERTIES
-    PASS_REGULAR_EXPRESSION "failed: universe_simulation::parse_integer.*verify_abort.cpp:.*error: 'x' is not an integer")
+    PASS_REGULAR_EXPRESSION "failed: failed.*verify_abort.cpp:.*error: 42")
 set_tests_properties(expect.abort PROPERTIES
-    PASS_REGULAR_EXPRESSION "failed: universe_simulation::parse_integer.*verify_abort.cpp:.*the reason.*error: 'x' is not an integer")
+    PASS_REGULAR_EXPRESSION "failed: failed.*verify_abort.cpp:.*the reason.*error: 42")
 set_tests_properties(verify.abort must.abort expect.abort PROPERTIES
     FAIL_REGULAR_EXPRESSION "continued after"
     TIMEOUT 30)

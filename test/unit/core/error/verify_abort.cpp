@@ -3,12 +3,12 @@
 // (test/CMakeLists.txt).
 #include "core/error/must.hpp"
 #include "core/error/verify.hpp"
-#include "core/utils/parse_integer.hpp"
 
 #include <csignal>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
+#include <expected>
 #include <span>
 #include <string_view>
 
@@ -25,13 +25,11 @@ int main(int argc, char **argv) {
 #endif
 	if (std::signal(SIGABRT, on_abort) == SIG_ERR) return EXIT_FAILURE;
 	const std::span args(argv, static_cast<std::size_t>(argc));
-	const std::string_view check = args.back();
+	const std::string_view check         = args.back();
+	const std::expected<int, int> failed = std::unexpected(42);
 	if (check == "verify") UNIVERSE_SIMULATION_VERIFY(argc < 0, "the reason");
-	if (check == "must")
-		UNIVERSE_SIMULATION_MUST(universe_simulation::parse_integer("x"));
-	if (check == "expect")
-		UNIVERSE_SIMULATION_EXPECT(universe_simulation::parse_integer("x"),
-								   "the reason");
+	if (check == "must") UNIVERSE_SIMULATION_MUST(failed);
+	if (check == "expect") UNIVERSE_SIMULATION_EXPECT(failed, "the reason");
 	(void)std::puts("continued after the check");
 	return EXIT_FAILURE;
 }

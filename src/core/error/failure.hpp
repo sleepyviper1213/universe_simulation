@@ -13,7 +13,7 @@ namespace universe_simulation {
  * Each module has its own \p Kind enum and spells it out in a
  * `format_as(const Failure<Kind> &)` beside the enum. The failing site only
  * records what it knows; the wording lives in one place and is produced where
- * text is needed. See core/utils/parse_integer.hpp for an example.
+ * text is needed.
  */
 template <typename Kind>
 	requires std::is_scoped_enum_v<Kind>
