@@ -3,6 +3,7 @@ include(GNUInstallDirs)
 # Physics in double precision. No graphics, no window.
 add_library(universe_simulation_physics STATIC
     black_hole.cpp
+    orbit.cpp
     photon.cpp)
 add_library(universe_simulation::physics ALIAS universe_simulation_physics)
 set_target_properties(universe_simulation_physics PROPERTIES EXPORT_NAME physics)

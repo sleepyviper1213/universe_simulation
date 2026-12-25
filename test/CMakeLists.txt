@@ -5,6 +5,7 @@ add_executable(universe_simulation_unit_test
     unit/core/error/must.test.cpp
     unit/core/error/verify.test.cpp
     unit/physics/black_hole.test.cpp
+    unit/physics/orbit.test.cpp
     unit/physics/photon.test.cpp
     unit/physics/runge_kutta.test.cpp)
 target_link_libraries(universe_simulation_unit_test PRIVATE
