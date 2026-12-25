@@ -7,7 +7,8 @@
             "binaryDir": "${sourceDir}/build/${presetName}",
             "cacheVariables": {
                 "CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
-                "CMAKE_CONFIGURATION_TYPES": "Debug;Release;RelWithDebInfo"
+                "CMAKE_CONFIGURATION_TYPES": "Debug;Release;RelWithDebInfo",
+                "VCPKG_OVERLAY_PORTS": "${sourceDir}/cmake/vcpkg-ports"
             },
             "description": "Generator and environment belong to the toolchain presets: a preset inherits the first value it finds, so one set here would win over theirs."
         }

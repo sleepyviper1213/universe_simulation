@@ -1,0 +1,9 @@
+{
+  "$comment": "Apple's C++ bindings for Metal, which the vcpkg registry does not carry. Header only.",
+  "name": "metal-cpp",
+  "version-string": "macOS13_iOS16",
+  "description": "Low-overhead C++ interface for Metal",
+  "homepage": "https://developer.apple.com/metal/cpp/",
+  "license": "Apache-2.0",
+  "supports": "osx | ios"
+}

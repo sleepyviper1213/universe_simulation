@@ -1,11 +1,31 @@
 include_guard(GLOBAL)
 
+# Clang 22 rejects every mp-units quantity that has a quantity specification,
+# such as physics::Radius (https://github.com/llvm/llvm-project/issues/175831).
+if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 23)
+    message(FATAL_ERROR
+        "Clang 23 or newer is needed; this is ${CMAKE_CXX_COMPILER_VERSION} "
+        "(${CMAKE_CXX_COMPILER}).")
+endif()
+
 # ---------------------------------------------------------------------------
 # Options
 # ---------------------------------------------------------------------------
 
 option(UNIVERSE_SIMULATION_BUILD_TESTS "Build the unit tests and fuzz harnesses" ${PROJECT_IS_TOP_LEVEL})
 option(UNIVERSE_SIMULATION_BUILD_BENCHMARKS "Build the benchmarks" ${PROJECT_IS_TOP_LEVEL})
+# The application draws with Metal, so other platforms build the libraries and
+# their tests only.
+if(APPLE AND PROJECT_IS_TOP_LEVEL)
+    set(_prj_build_app ON)
+else()
+    set(_prj_build_app OFF)
+endif()
+option(UNIVERSE_SIMULATION_BUILD_APP "Build the application (macOS only; needs Qt 6 and Xcode)" ${_prj_build_app})
+unset(_prj_build_app)
+if(UNIVERSE_SIMULATION_BUILD_APP AND NOT APPLE)
+    message(FATAL_ERROR "UNIVERSE_SIMULATION_BUILD_APP needs macOS: the renderer uses Metal")
+endif()
 option(UNIVERSE_SIMULATION_INSTALL "Generate the install and package targets" ${PROJECT_IS_TOP_LEVEL})
 option(UNIVERSE_SIMULATION_ENABLE_CCACHE
        "Use ccache as the compiler launcher when found" ${PROJECT_IS_TOP_LEVEL})

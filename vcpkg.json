@@ -3,7 +3,13 @@
   "dependencies": [
     "benchmark",
     "catch2",
+    "eigen3",
     "fmt",
+    {
+      "name": "metal-cpp",
+      "platform": "osx"
+    },
+    "mp-units",
     "spdlog"
   ]
 }

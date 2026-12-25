@@ -1,3 +1,4 @@
 CompileFlags:
-  # GCC-only flag that a dependency may add for the MinGW build; clangd rejects it.
-  Remove: -fconcepts-diagnostics-depth=*
+  # GCC-only flags that a dependency or CMake adds for the MinGW build; clangd
+  # rejects them.
+  Remove: [-fconcepts-diagnostics-depth=*, -fno-keep-inline-dllexport]

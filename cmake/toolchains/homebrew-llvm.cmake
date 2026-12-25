@@ -9,8 +9,11 @@
 # ports and the project itself build with the same compiler + stdlib.
 #
 # Override the install prefix if Homebrew is elsewhere or you pin a version:
-#   -DHOMEBREW_LLVM_PREFIX=/opt/homebrew/opt/llvm@19
+#   -DHOMEBREW_LLVM_PREFIX=/opt/homebrew/opt/llvm@23
 # or export HOMEBREW_LLVM_PREFIX before configuring.
+#
+# The prefix can also be an LLVM built from source. That is the way on
+# macOS 13, for which Homebrew has no binaries any more (see README.md).
 
 if(NOT HOMEBREW_LLVM_PREFIX)
     if(DEFINED ENV{HOMEBREW_LLVM_PREFIX})
@@ -39,9 +42,19 @@ set(CMAKE_CXX_COMPILER "${HOMEBREW_LLVM_PREFIX}/bin/clang++" CACHE FILEPATH "Hom
 # calls to the same copy. The one place the two still meet is
 # __gcc_personality_v0, which only libSystem provides; see
 # cmake/sanitizers/Thread.cmake for the one user of it.
-set(_hb_llvm_link
-    "-L${HOMEBREW_LLVM_PREFIX}/lib/c++ -Wl,-rpath,${HOMEBREW_LLVM_PREFIX}/lib/c++ \
+if(EXISTS "${HOMEBREW_LLVM_PREFIX}/lib/c++")
+    set(_hb_llvm_link
+        "-L${HOMEBREW_LLVM_PREFIX}/lib/c++ -Wl,-rpath,${HOMEBREW_LLVM_PREFIX}/lib/c++ \
 -L${HOMEBREW_LLVM_PREFIX}/lib/unwind -lunwind")
+else()
+    # A release from llvm.org keeps every library in lib/. Its clang also does
+    # not know where the SDK is, which Homebrew's is configured with.
+    set(_hb_llvm_link
+        "-L${HOMEBREW_LLVM_PREFIX}/lib -Wl,-rpath,${HOMEBREW_LLVM_PREFIX}/lib -lunwind")
+    if(NOT CMAKE_OSX_SYSROOT)
+        set(CMAKE_OSX_SYSROOT macosx CACHE STRING "SDK, by the name xcrun knows it")
+    endif()
+endif()
 set(CMAKE_EXE_LINKER_FLAGS_INIT "${_hb_llvm_link}")
 set(CMAKE_SHARED_LINKER_FLAGS_INIT "${_hb_llvm_link}")
 set(CMAKE_MODULE_LINKER_FLAGS_INIT "${_hb_llvm_link}")
