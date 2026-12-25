@@ -1,0 +1,76 @@
+#pragma once
+
+#include "core/error/failure.hpp"
+#include "shader_types.h"
+
+#include <cstdint>
+#include <expected>
+#include <memory>
+#include <string>
+
+namespace universe_simulation::render {
+
+/// What can go wrong setting up Metal.
+enum class RenderErrorKind : std::uint8_t {
+	NoDevice,      ///< The window is not drawn with Metal.
+	ShaderLibrary, ///< The compiled shaders did not load; `quoted` says why.
+	Pipeline,      ///< A shader was refused; `quoted` says why.
+};
+
+using RenderError = Failure<RenderErrorKind>;
+
+/// The message for \p error; makes RenderError formattable with {fmt}.
+std::string format_as(const RenderError &error);
+
+struct PixelSize {
+	std::uint32_t width;
+	std::uint32_t height;
+
+	friend bool operator==(const PixelSize &, const PixelSize &) = default;
+};
+
+/// The Metal objects of whoever owns the window. Untyped, as Qt hands them out.
+struct MetalContext {
+	void *device; ///< id<MTLDevice>
+	void *queue;  ///< id<MTLCommandQueue>
+};
+
+/**
+ * \brief Draws frames with Metal, as a guest in somebody else's.
+ *
+ * A frame takes two steps, because Metal cannot run a compute kernel inside a
+ * render pass: trace() before the host's pass, composite() inside it. Use it on
+ * one thread only, the one that records the host's commands.
+ */
+class Renderer {
+public:
+	/// \param shader_library Path of the compiled .metallib.
+	static std::expected<Renderer, RenderError>
+	create(const MetalContext &context, const std::string &shader_library);
+
+	Renderer(Renderer &&) noexcept;
+	Renderer &operator=(Renderer &&) noexcept;
+	/// Waits for the GPU to finish the frames committed so far.
+	~Renderer();
+
+	/// Trace the picture into an image of \p size.
+	/// \param command_buffer id<MTLCommandBuffer> with no pass open.
+	void trace(void *command_buffer, const FrameUniforms &uniforms,
+			   PixelSize size);
+
+	/// Stretch the image traced last over \p viewport. Does nothing before the
+	/// first trace().
+	/// \param encoder id<MTLRenderCommandEncoder> of the window's main pass.
+	void composite(void *encoder, PixelSize viewport);
+
+	/// Name of the GPU in use.
+	[[nodiscard]] std::string device_name() const;
+
+private:
+	struct Impl;
+	explicit Renderer(std::unique_ptr<Impl> impl);
+
+	std::unique_ptr<Impl> impl_;
+};
+
+} // namespace universe_simulation::render
