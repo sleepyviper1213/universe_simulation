@@ -49,8 +49,13 @@ if(EXISTS "${HOMEBREW_LLVM_PREFIX}/lib/c++")
 else()
     # A release from llvm.org keeps every library in lib/. Its clang also does
     # not know where the SDK is, which Homebrew's is configured with.
+    #
+    # Its libc++ does not re-export libc++abi (operator new, __cxa_throw), so
+    # that is linked by name. lld, because Apple's ld from Xcode 14 ends up with
+    # this libc++ instead of the system's and aborts on the missing symbols.
     set(_hb_llvm_link
-        "-L${HOMEBREW_LLVM_PREFIX}/lib -Wl,-rpath,${HOMEBREW_LLVM_PREFIX}/lib -lunwind")
+        "-fuse-ld=lld -L${HOMEBREW_LLVM_PREFIX}/lib \
+-Wl,-rpath,${HOMEBREW_LLVM_PREFIX}/lib -lc++abi -lunwind")
     if(NOT CMAKE_OSX_SYSROOT)
         set(CMAKE_OSX_SYSROOT macosx CACHE STRING "SDK, by the name xcrun knows it")
     endif()
