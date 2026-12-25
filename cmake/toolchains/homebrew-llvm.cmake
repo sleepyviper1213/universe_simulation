@@ -8,9 +8,9 @@
 # This file is chainloaded by vcpkg (VCPKG_CHAINLOAD_TOOLCHAIN_FILE), so both the
 # ports and the project itself build with the same compiler + stdlib.
 #
-# Override the install prefix if Homebrew is elsewhere or you pin a version:
-#   -DHOMEBREW_LLVM_PREFIX=/opt/homebrew/opt/llvm@23
-# or export HOMEBREW_LLVM_PREFIX before configuring.
+# If Homebrew is elsewhere, or to pin a version, before configuring:
+#   export HOMEBREW_LLVM_PREFIX=/opt/homebrew/opt/llvm@23
+# Not -DHOMEBREW_LLVM_PREFIX: vcpkg does not hand that on to the ports it builds.
 #
 # The prefix can also be an LLVM built from source. That is the way on
 # macOS 13, for which Homebrew has no binaries any more (see README.md).
@@ -25,9 +25,11 @@ endif()
 
 if(NOT EXISTS "${HOMEBREW_LLVM_PREFIX}/bin/clang++")
     message(FATAL_ERROR
-        "Homebrew LLVM not found at '${HOMEBREW_LLVM_PREFIX}'. "
-        "Install it with `brew install llvm`, or pass "
-        "-DHOMEBREW_LLVM_PREFIX=<prefix> (see `brew --prefix llvm`).")
+        "LLVM not found at '${HOMEBREW_LLVM_PREFIX}'. Install it:\n"
+        "  brew install llvm\n"
+        "or, if it is elsewhere, name the directory that holds bin/clang++:\n"
+        "  export HOMEBREW_LLVM_PREFIX=/path/to/llvm\n"
+        "Then configure again with --fresh, in the same terminal.")
 endif()
 
 set(CMAKE_C_COMPILER "${HOMEBREW_LLVM_PREFIX}/bin/clang" CACHE FILEPATH "Homebrew LLVM clang" FORCE)

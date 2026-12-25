@@ -30,15 +30,20 @@ if(NOT _metal_status EQUAL 0)
         "The Metal compiler does not run:\n${_metal_error}\n"
         "It comes with Xcode, not with the Command Line Tools. Install Xcode, then:\n"
         "  sudo xcode-select -s /Applications/Xcode.app\n"
+        "  sudo xcodebuild -license accept\n"
+        "  sudo xcodebuild -runFirstLaunch\n"
         "  xcodebuild -downloadComponent MetalToolchain   # Xcode 26 and newer")
 endif()
 
 set(_shader ${CMAKE_CURRENT_SOURCE_DIR}/shaders/black_hole.metal)
 set(_library ${CMAKE_CURRENT_BINARY_DIR}/black_hole.metallib)
 # -frecord-sources lets Xcode's GPU debugger show the shader's source.
+# Metal 3 is based on C++14, but its compiler accepts the C++17 in shader_types.h,
+# which is also C++.
 add_custom_command(
     OUTPUT ${_library}
-    COMMAND ${XCRUN} -sdk macosx metal -std=metal3.0 -Wall -Wextra -frecord-sources
+    COMMAND ${XCRUN} -sdk macosx metal -std=metal3.0 -Wall -Wextra -Wno-c++17-extensions
+            -frecord-sources
             -I ${PROJECT_SOURCE_DIR}/src -o ${_library} ${_shader}
     DEPENDS ${_shader} ${CMAKE_CURRENT_SOURCE_DIR}/shader_types.h
     COMMENT "Compiling black_hole.metal"

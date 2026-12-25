@@ -3,9 +3,20 @@ include_guard(GLOBAL)
 # Clang 22 rejects every mp-units quantity that has a quantity specification,
 # such as physics::Radius (https://github.com/llvm/llvm-project/issues/175831).
 if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 23)
+    if(APPLE)
+        set(_prj_clang_help
+            "  brew upgrade llvm\n"
+            "or name the directory of another LLVM, the one that holds bin/clang++:\n"
+            "  export HOMEBREW_LLVM_PREFIX=/path/to/llvm\n")
+    else()
+        set(_prj_clang_help
+            "  export PATH=/path/to/llvm/bin:$PATH\n")
+    endif()
     message(FATAL_ERROR
         "Clang 23 or newer is needed; this is ${CMAKE_CXX_COMPILER_VERSION} "
-        "(${CMAKE_CXX_COMPILER}).")
+        "(${CMAKE_CXX_COMPILER}). Install a newer one:\n"
+        ${_prj_clang_help}
+        "Then configure again with --fresh, in the same terminal.")
 endif()
 
 # ---------------------------------------------------------------------------
