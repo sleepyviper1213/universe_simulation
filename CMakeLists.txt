@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.30)
 
 project(
-    my_project
+    universe_simulation
     VERSION 0.1.0
-    DESCRIPTION "A C++23 project"
+    DESCRIPTION "Universe simulation"
     LANGUAGES CXX)
 
 include(cmake/ProjectOptions.cmake)
@@ -11,15 +11,15 @@ include(cmake/Dependencies.cmake)
 
 add_subdirectory(src)
 
-if(MY_PROJECT_BUILD_TESTS)
+if(UNIVERSE_SIMULATION_BUILD_TESTS)
     enable_testing()
     add_subdirectory(test)
 endif()
 
-if(MY_PROJECT_BUILD_BENCHMARKS)
+if(UNIVERSE_SIMULATION_BUILD_BENCHMARKS)
     add_subdirectory(benchmark)
 endif()
 
-if(MY_PROJECT_INSTALL)
+if(UNIVERSE_SIMULATION_INSTALL)
     include(cmake/Install.cmake)
 endif()

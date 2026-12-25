@@ -10,11 +10,11 @@
             "description": "Day-to-day iteration: Debug, Release and RelWithDebInfo; LTO for the optimised configurations.",
             "inherits": "vcpkg-base",
             "cacheVariables": {
-                "MY_PROJECT_ENABLE_CCACHE": "ON",
-                "MY_PROJECT_ENABLE_COVERAGE": "OFF",
-                "MY_PROJECT_ENABLE_IPO": "ON",
-                "MY_PROJECT_HARDENING": "ON",
-                "MY_PROJECT_WARNINGS_AS_ERRORS": "OFF"
+                "UNIVERSE_SIMULATION_ENABLE_CCACHE": "ON",
+                "UNIVERSE_SIMULATION_ENABLE_COVERAGE": "OFF",
+                "UNIVERSE_SIMULATION_ENABLE_IPO": "ON",
+                "UNIVERSE_SIMULATION_HARDENING": "ON",
+                "UNIVERSE_SIMULATION_WARNINGS_AS_ERRORS": "OFF"
             }
         },
         {
@@ -24,10 +24,10 @@
             "inherits": "vcpkg-base",
             "cacheVariables": {
                 "CMAKE_CONFIGURATION_TYPES": "Debug",
-                "MY_PROJECT_ENABLE_COVERAGE": "ON",
-                "MY_PROJECT_SANITIZER": "OFF",
-                "MY_PROJECT_ENABLE_CCACHE": "OFF",
-                "MY_PROJECT_ENABLE_IPO": "OFF"
+                "UNIVERSE_SIMULATION_ENABLE_COVERAGE": "ON",
+                "UNIVERSE_SIMULATION_SANITIZER": "OFF",
+                "UNIVERSE_SIMULATION_ENABLE_CCACHE": "OFF",
+                "UNIVERSE_SIMULATION_ENABLE_IPO": "OFF"
             }
         },
         {
@@ -37,11 +37,11 @@
             "inherits": "vcpkg-base",
             "cacheVariables": {
                 "CMAKE_CONFIGURATION_TYPES": "Debug",
-                "MY_PROJECT_ENABLE_CLANG_TIDY": "ON",
-                "MY_PROJECT_ENABLE_CPPCHECK": "ON",
-                "MY_PROJECT_SANITIZER": "OFF",
-                "MY_PROJECT_ENABLE_IPO": "OFF",
-                "MY_PROJECT_ENABLE_CCACHE": "ON"
+                "UNIVERSE_SIMULATION_ENABLE_CLANG_TIDY": "ON",
+                "UNIVERSE_SIMULATION_ENABLE_CPPCHECK": "ON",
+                "UNIVERSE_SIMULATION_SANITIZER": "OFF",
+                "UNIVERSE_SIMULATION_ENABLE_IPO": "OFF",
+                "UNIVERSE_SIMULATION_ENABLE_CCACHE": "ON"
             }
         }
     ]

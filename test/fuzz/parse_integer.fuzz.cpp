@@ -14,12 +14,13 @@
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): libFuzzer passes bytes as uint8_t
 	const std::string_view input(reinterpret_cast<const char *>(data), size);
-	const auto parsed = my_project::parse_integer(input);
+	const auto parsed = universe_simulation::parse_integer(input);
 	if (!parsed) {
 		require(parsed.error().quoted == input, "the error quotes other text");
 		return 0;
 	}
-	require(my_project::parse_integer(fmt::format("{}", *parsed)) == *parsed,
+	require(universe_simulation::parse_integer(fmt::format("{}", *parsed)) ==
+				*parsed,
 			"an accepted integer changed going through print and parse");
 	return 0;
 }

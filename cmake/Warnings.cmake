@@ -7,7 +7,7 @@ include(CheckCXXCompilerFlag)
 # C++-only flags are wrapped in COMPILE_LANGUAGE:CXX so a C translation unit
 # in the same target never sees -Wnon-virtual-dtor / -Wsuggest-override.
 
-set(MY_PROJECT_WARNINGS_MSVC
+set(UNIVERSE_SIMULATION_WARNINGS_MSVC
     /W4
     /permissive-
     # Headers from vcpkg are external (CMake passes imported targets as
@@ -40,7 +40,7 @@ set(MY_PROJECT_WARNINGS_MSVC
     /w14906
     /w14928)
 
-set(MY_PROJECT_WARNINGS_COMMON
+set(UNIVERSE_SIMULATION_WARNINGS_COMMON
     -Wall
     -Wextra
     -Wpedantic
@@ -61,7 +61,7 @@ set(MY_PROJECT_WARNINGS_COMMON
 # -Wnull-dereference is Clang-only here (set in set_warnings). GCC derives it
 # from the optimiser after inlining and reports third-party headers;
 # -isystem does not silence it there.
-set(MY_PROJECT_WARNINGS_GNU_EXTRA
+set(UNIVERSE_SIMULATION_WARNINGS_GNU_EXTRA
     -Wduplicated-branches
     -Wduplicated-cond
     -Wlogical-op
@@ -72,8 +72,8 @@ set(MY_PROJECT_WARNINGS_GNU_EXTRA
 # ---------------------------------------------------------------------------
 # Probe: treat "unused argument" as failure on Clang; -Werror on GCC
 # ---------------------------------------------------------------------------
-function(_my_project_warning_flag_supported flag out_var)
-    string(MAKE_C_IDENTIFIER "MY_PROJECT_HAS_WFLAG_${flag}" _cachevar)
+function(_universe_simulation_warning_flag_supported flag out_var)
+    string(MAKE_C_IDENTIFIER "UNIVERSE_SIMULATION_HAS_WFLAG_${flag}" _cachevar)
     string(TOUPPER "${_cachevar}" _cachevar)
     if(NOT DEFINED ${_cachevar})
         if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -88,7 +88,7 @@ function(_my_project_warning_flag_supported flag out_var)
         PARENT_SCOPE)
 endfunction()
 
-function(_my_project_add_cxx_options target visibility)
+function(_universe_simulation_add_cxx_options target visibility)
     foreach(_flag IN LISTS ARGN)
         target_compile_options(${target} ${visibility}
                                "$<$<COMPILE_LANGUAGE:CXX>:${_flag}>")
@@ -107,24 +107,24 @@ function(set_warnings target)
 
     # if(MSVC) is true for clang-cl as well — that frontend wants MSVC flags.
     if(MSVC)
-        set(_prj_warnings ${MY_PROJECT_WARNINGS_MSVC})
+        set(_prj_warnings ${UNIVERSE_SIMULATION_WARNINGS_MSVC})
         # clang-cl takes clang's -W flags next to the MSVC ones. Checks
         # [[clang::nonblocking]] / [[clang::nonallocating]]; off by default.
         if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
             # clang-cl's preprocessor is already conforming and ignores this
             # one with "argument unused during compilation".
             list(REMOVE_ITEM _prj_warnings /Zc:preprocessor)
-            _my_project_warning_flag_supported(-Werror=function-effects
+            _universe_simulation_warning_flag_supported(-Werror=function-effects
                                           _has_effects_cl)
             if(_has_effects_cl)
                 list(APPEND _prj_warnings -Wfunction-effects
                                          -Werror=function-effects)
             endif()
         endif()
-        if(MY_PROJECT_WARNINGS_AS_ERRORS)
+        if(UNIVERSE_SIMULATION_WARNINGS_AS_ERRORS)
             list(APPEND _prj_warnings /WX)
         endif()
-        _my_project_add_cxx_options(${target} PRIVATE ${_prj_warnings})
+        _universe_simulation_add_cxx_options(${target} PRIVATE ${_prj_warnings})
         # C4996 on the CRT's "unsafe" functions demands _dupenv_s and friends,
         # which exist only here; std::getenv is the portable spelling and every
         # call site checks the null it returns. Narrower than /wd4996, which
@@ -134,22 +134,22 @@ function(set_warnings target)
     endif()
 
     if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-        set(_prj_warnings ${MY_PROJECT_WARNINGS_COMMON} -Wnull-dereference)
+        set(_prj_warnings ${UNIVERSE_SIMULATION_WARNINGS_COMMON} -Wnull-dereference)
 
-        _my_project_warning_flag_supported(-Wsuggest-override _has_suggest)
+        _universe_simulation_warning_flag_supported(-Wsuggest-override _has_suggest)
         if(_has_suggest)
             list(APPEND _prj_warnings -Wsuggest-override)
         endif()
 
-        if(MY_PROJECT_WARN_UNSAFE_BUFFERS)
-            _my_project_warning_flag_supported(-Wunsafe-buffer-usage _has_ubu)
+        if(UNIVERSE_SIMULATION_WARN_UNSAFE_BUFFERS)
+            _universe_simulation_warning_flag_supported(-Wunsafe-buffer-usage _has_ubu)
             if(_has_ubu)
                 list(APPEND _prj_warnings -Wunsafe-buffer-usage)
                 # Never promote this to -Werror: it fires on most pointer
                 # arithmetic and is an adoption aid, not a CI gate.
                 list(APPEND _prj_warnings -Wno-error=unsafe-buffer-usage)
             endif()
-            _my_project_warning_flag_supported(-fsafe-buffer-usage-suggestions
+            _universe_simulation_warning_flag_supported(-fsafe-buffer-usage-suggestions
                                                _has_sbus)
             if(_has_sbus)
                 list(APPEND _prj_warnings -fsafe-buffer-usage-suggestions)
@@ -158,28 +158,28 @@ function(set_warnings target)
 
         # Checks [[clang::nonblocking]] / [[clang::nonallocating]] (clang 20+);
         # off by default. A broken real-time promise is never a warning.
-        _my_project_warning_flag_supported(-Werror=function-effects _has_effects)
+        _universe_simulation_warning_flag_supported(-Werror=function-effects _has_effects)
         if(_has_effects)
             list(APPEND _prj_warnings -Wfunction-effects
                                      -Werror=function-effects)
         endif()
 
-        _my_project_warning_flag_supported(-Werror=dangling _has_dangling)
+        _universe_simulation_warning_flag_supported(-Werror=dangling _has_dangling)
         if(_has_dangling)
             list(APPEND _prj_warnings -Werror=dangling)
         endif()
 
-        if(MY_PROJECT_WARNINGS_AS_ERRORS)
+        if(UNIVERSE_SIMULATION_WARNINGS_AS_ERRORS)
             list(APPEND _prj_warnings -Werror)
         endif()
-        _my_project_add_cxx_options(${target} PRIVATE ${_prj_warnings})
+        _universe_simulation_add_cxx_options(${target} PRIVATE ${_prj_warnings})
         return()
     endif()
 
     if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-        set(_prj_warnings ${MY_PROJECT_WARNINGS_COMMON}
-                         ${MY_PROJECT_WARNINGS_GNU_EXTRA})
-        if(MY_PROJECT_WARNINGS_AS_ERRORS)
+        set(_prj_warnings ${UNIVERSE_SIMULATION_WARNINGS_COMMON}
+                         ${UNIVERSE_SIMULATION_WARNINGS_GNU_EXTRA})
+        if(UNIVERSE_SIMULATION_WARNINGS_AS_ERRORS)
             list(APPEND _prj_warnings -Werror)
             # Produced by the -O2 optimiser after inlining, so it carries a
             # header's location rather than a variable's and escapes the
@@ -187,7 +187,7 @@ function(set_warnings target)
             # never a gate - same rule as -Wunsafe-buffer-usage above.
             list(APPEND _prj_warnings -Wno-error=maybe-uninitialized)
         endif()
-        _my_project_add_cxx_options(${target} PRIVATE ${_prj_warnings})
+        _universe_simulation_add_cxx_options(${target} PRIVATE ${_prj_warnings})
         return()
     endif()
 

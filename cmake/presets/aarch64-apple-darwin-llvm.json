@@ -15,20 +15,20 @@
                 "aarch64-apple-darwin-llvm-toolchain"
             ],
             "cacheVariables": {
-                "MY_PROJECT_SANITIZER": "Thread;Undefined;Realtime"
+                "UNIVERSE_SIMULATION_SANITIZER": "Thread;Undefined;Realtime"
             }
         },
         {
             "name": "aarch64-apple-darwin-llvm-asan",
             "displayName": "macOS arm64 Homebrew LLVM / development (ASan+UBSan)",
-            "description": "The development tree: Debug and RelWithDebInfo build with ASan and UBSan (MY_PROJECT_SANITIZER=AUTO), and the dependencies are built with AddressSanitizer too (see asan-deps-*), which a shared tree cannot do for one configuration only. Release and the other sanitizers live in the plain tree, whose dependencies are not instrumented.",
+            "description": "The development tree: Debug and RelWithDebInfo build with ASan and UBSan (UNIVERSE_SIMULATION_SANITIZER=AUTO), and the dependencies are built with AddressSanitizer too (see asan-deps-*), which a shared tree cannot do for one configuration only. Release and the other sanitizers live in the plain tree, whose dependencies are not instrumented.",
             "inherits": [
                 "asan-deps-macos",
                 "dev-options",
                 "aarch64-apple-darwin-llvm-toolchain"
             ],
             "cacheVariables": {
-                "MY_PROJECT_SANITIZER": "AUTO",
+                "UNIVERSE_SIMULATION_SANITIZER": "AUTO",
                 "CMAKE_CONFIGURATION_TYPES": "Debug;RelWithDebInfo"
             }
         },

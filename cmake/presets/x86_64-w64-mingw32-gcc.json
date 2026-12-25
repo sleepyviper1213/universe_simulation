@@ -14,7 +14,7 @@
                 "x86_64-w64-mingw32-gcc-toolchain"
             ],
             "cacheVariables": {
-                "MY_PROJECT_ENABLE_IPO": "OFF"
+                "UNIVERSE_SIMULATION_ENABLE_IPO": "OFF"
             }
         },
         {

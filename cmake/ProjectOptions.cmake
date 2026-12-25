@@ -4,48 +4,48 @@ include_guard(GLOBAL)
 # Options
 # ---------------------------------------------------------------------------
 
-option(MY_PROJECT_BUILD_TESTS "Build the unit tests and fuzz harnesses" ${PROJECT_IS_TOP_LEVEL})
-option(MY_PROJECT_BUILD_BENCHMARKS "Build the benchmarks" ${PROJECT_IS_TOP_LEVEL})
-option(MY_PROJECT_INSTALL "Generate the install and package targets" ${PROJECT_IS_TOP_LEVEL})
-option(MY_PROJECT_ENABLE_CCACHE
+option(UNIVERSE_SIMULATION_BUILD_TESTS "Build the unit tests and fuzz harnesses" ${PROJECT_IS_TOP_LEVEL})
+option(UNIVERSE_SIMULATION_BUILD_BENCHMARKS "Build the benchmarks" ${PROJECT_IS_TOP_LEVEL})
+option(UNIVERSE_SIMULATION_INSTALL "Generate the install and package targets" ${PROJECT_IS_TOP_LEVEL})
+option(UNIVERSE_SIMULATION_ENABLE_CCACHE
        "Use ccache as the compiler launcher when found" ${PROJECT_IS_TOP_LEVEL})
-option(MY_PROJECT_ENABLE_IPO
+option(UNIVERSE_SIMULATION_ENABLE_IPO
        "Enable IPO/LTO on the Release configuration (still gated by check_ipo_supported)"
        ${PROJECT_IS_TOP_LEVEL})
-option(MY_PROJECT_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
+option(UNIVERSE_SIMULATION_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 # The environment can set it too: a workflow preset takes no -D flag, which is
 # how CI turns it on. It wins over the preset's value.
-if(DEFINED ENV{MY_PROJECT_WARNINGS_AS_ERRORS})
-    set(MY_PROJECT_WARNINGS_AS_ERRORS "$ENV{MY_PROJECT_WARNINGS_AS_ERRORS}")
+if(DEFINED ENV{UNIVERSE_SIMULATION_WARNINGS_AS_ERRORS})
+    set(UNIVERSE_SIMULATION_WARNINGS_AS_ERRORS "$ENV{UNIVERSE_SIMULATION_WARNINGS_AS_ERRORS}")
 endif()
-option(MY_PROJECT_ENABLE_COVERAGE "Instrument for coverage reporting" OFF)
-option(MY_PROJECT_ENABLE_CLANG_TIDY "Run clang-tidy while compiling" OFF)
-option(MY_PROJECT_ENABLE_CPPCHECK "Run cppcheck while compiling" OFF)
-option(MY_PROJECT_BUILD_FUZZERS
+option(UNIVERSE_SIMULATION_ENABLE_COVERAGE "Instrument for coverage reporting" OFF)
+option(UNIVERSE_SIMULATION_ENABLE_CLANG_TIDY "Run clang-tidy while compiling" OFF)
+option(UNIVERSE_SIMULATION_ENABLE_CPPCHECK "Run cppcheck while compiling" OFF)
+option(UNIVERSE_SIMULATION_BUILD_FUZZERS
        "Link test/fuzz with libFuzzer and instrument the code for it and UBSan (Clang only)" OFF)
-option(MY_PROJECT_WARN_UNSAFE_BUFFERS
+option(UNIVERSE_SIMULATION_WARN_UNSAFE_BUFFERS
        "Enable Clang -Wunsafe-buffer-usage (noisy; never promoted to error)" OFF)
 
 # ON / fast enable hardening with libc++'s fast mode. It does not undefine
 # NDEBUG: a raw assert() stays compiled out of a configuration that defines it.
 # See Hardening.cmake. Measure before shipping a hot path with or without it.
-set(MY_PROJECT_HARDENING
+set(UNIVERSE_SIMULATION_HARDENING
     "ON"
     CACHE STRING "Hardening level: OFF | ON | none | fast | extensive | debug")
-set_property(CACHE MY_PROJECT_HARDENING PROPERTY STRINGS OFF ON none fast extensive debug)
+set_property(CACHE UNIVERSE_SIMULATION_HARDENING PROPERTY STRINGS OFF ON none fast extensive debug)
 
-option(MY_PROJECT_HARDENING_UBSAN_TRAP
+option(UNIVERSE_SIMULATION_HARDENING_UBSAN_TRAP
        "Trap on undefined behaviour in configurations that run no sanitizer (Clang/GCC; costs speed)" OFF)
 
 # AUTO builds Debug and RelWithDebInfo with ASan+UBSan, for top-level GCC/Clang
 # builds when a link probe shows them working (cmake/sanitizers/Auto.cmake).
 # The other values register configurations of their own and can follow AUTO in a
 # list (AUTO;Thread). TSan cannot share a binary with ASan.
-set(MY_PROJECT_SANITIZER
+set(UNIVERSE_SIMULATION_SANITIZER
     "AUTO"
     CACHE STRING
           "Which sanitizer configs to register (';'-separated): AUTO | OFF | Address | Thread | Undefined | Realtime")
-set_property(CACHE MY_PROJECT_SANITIZER PROPERTY STRINGS AUTO OFF Address Thread Undefined Realtime)
+set_property(CACHE UNIVERSE_SIMULATION_SANITIZER PROPERTY STRINGS AUTO OFF Address Thread Undefined Realtime)
 
 # ---------------------------------------------------------------------------
 # Language / visibility / build type

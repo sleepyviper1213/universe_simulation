@@ -6,8 +6,8 @@
 TEST_CASE("A condition that holds is evaluated once and execution continues",
 		  "[verify]") {
 	int evaluations = 0;
-	MY_PROJECT_VERIFY(++evaluations == 1);
+	UNIVERSE_SIMULATION_VERIFY(++evaluations == 1);
 	CHECK(evaluations == 1);
-	MY_PROJECT_VERIFY(evaluations == 1, "with a message");
+	UNIVERSE_SIMULATION_VERIFY(evaluations == 1, "with a message");
 	CHECK(evaluations == 1);
 }

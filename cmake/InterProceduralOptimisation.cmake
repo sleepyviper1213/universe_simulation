@@ -1,7 +1,7 @@
 include_guard(GLOBAL)
 
-if(NOT MY_PROJECT_ENABLE_IPO)
-    message(STATUS "IPO/LTO: off (MY_PROJECT_ENABLE_IPO=OFF)")
+if(NOT UNIVERSE_SIMULATION_ENABLE_IPO)
+    message(STATUS "IPO/LTO: off (UNIVERSE_SIMULATION_ENABLE_IPO=OFF)")
     return()
 endif()
 

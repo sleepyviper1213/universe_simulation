@@ -16,7 +16,7 @@ namespace {
 int print_integers(const std::vector<std::string> &inputs) {
 	int status = EXIT_SUCCESS;
 	for (const std::string &input : inputs) {
-		const auto value = my_project::parse_integer(input);
+		const auto value = universe_simulation::parse_integer(input);
 		if (value) {
 			fmt::println("{}", *value);
 			continue;
@@ -29,7 +29,8 @@ int print_integers(const std::vector<std::string> &inputs) {
 
 int run(int argc, char **argv) {
 	CLI::App app{"Reads integers and prints them back"};
-	app.set_version_flag("--version", std::string(my_project::VERSION));
+	app.set_version_flag("--version",
+						 std::string(universe_simulation::VERSION));
 	std::vector<std::string> inputs;
 	app.add_option("integers", inputs, "Integers to read")->required();
 	CLI11_PARSE(app, argc, argv);

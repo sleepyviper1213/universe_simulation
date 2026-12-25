@@ -9,7 +9,7 @@ include_guard(GLOBAL)
 # the config is uninstrumented there — use the x86_64-pc-windows-msvc-cl preset for ASan on
 # Windows.
 
-_my_project_register_sanitizer_config(AddressSanitizer)
+_universe_simulation_register_sanitizer_config(AddressSanitizer)
 
 set(ASAN_CONDITION "$<CONFIG:AddressSanitizer>")
 
@@ -78,8 +78,8 @@ else()
     # GCC/Clang need -fsanitize at BOTH compile and link. UBSan is folded in: it
     # composes with ASan, unlike TSan. -fno-sanitize-recover so CI dies on UB
     # instead of printing and continuing.
-    _my_project_add_sanitizer_flags(
-        AddressSanitizer -fsanitize=address,undefined ${MY_PROJECT_UBSAN_EXTRA_FLAGS}
+    _universe_simulation_add_sanitizer_flags(
+        AddressSanitizer -fsanitize=address,undefined ${UNIVERSE_SIMULATION_UBSAN_EXTRA_FLAGS}
         -fno-omit-frame-pointer -fno-sanitize-recover=all -g)
     message(STATUS "sanitizers: AddressSanitizer instruments with ASan+UBSan")
 endif()

@@ -3,5 +3,5 @@
 include(CMakeFindDependencyMacro)
 find_dependency(fmt CONFIG)
 
-include("${CMAKE_CURRENT_LIST_DIR}/my_projectTargets.cmake")
-check_required_components(my_project)
+include("${CMAKE_CURRENT_LIST_DIR}/universe_simulationTargets.cmake")
+check_required_components(universe_simulation)

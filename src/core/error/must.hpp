@@ -17,19 +17,21 @@
 // a lookup of a key that was just inserted. Where the error can happen, handle
 // it or pass it on.
 //
-//   const auto port = MY_PROJECT_MUST(parse_integer("6379"));
-//   const auto size = MY_PROJECT_EXPECT(parse_integer(text), "checked above");
+//   const auto port = UNIVERSE_SIMULATION_MUST(parse_integer("6379"));
+//   const auto size = UNIVERSE_SIMULATION_EXPECT(parse_integer(text), "checked
+//   above");
 //
 // std::expected::value() throws on an error, and operator* is undefined
 // behaviour. These report the expression, the error (if its type can be
-// formatted with {fmt}) and the message, then abort as MY_PROJECT_VERIFY does.
+// formatted with {fmt}) and the message, then abort as
+// UNIVERSE_SIMULATION_VERIFY does.
 //
 // The expression is evaluated once. The value is returned by value: moved out
 // of a temporary, copied from a variable.
-namespace my_project::detail {
+namespace universe_simulation::detail {
 
 template <typename E>
-[[noreturn]] MY_PROJECT_COLD_FN void
+[[noreturn]] UNIVERSE_SIMULATION_COLD_FN void
 must_failed(const char *expression, const E &error, std::string_view message,
 			const std::source_location &where) {
 	const std::string_view separator = message.empty() ? "" : "\n  ";
@@ -55,23 +57,23 @@ must(Expected &&result, const char *expression, std::string_view message,
 	return *std::forward<Expected>(result);
 }
 
-} // namespace my_project::detail
+} // namespace universe_simulation::detail
 
 // Macros so that the report can quote the expression.
 // NOLINTBEGIN(cppcoreguidelines-macro-usage)
 
 /// The value of \p expression; \p message says why it cannot be an error.
-#define MY_PROJECT_EXPECT(expression, message)                                 \
-	::my_project::detail::must((expression),                                   \
-							   #expression,                                    \
-							   (message),                                      \
-							   ::std::source_location::current())
+#define UNIVERSE_SIMULATION_EXPECT(expression, message)                        \
+	::universe_simulation::detail::must((expression),                          \
+										#expression,                           \
+										(message),                             \
+										::std::source_location::current())
 
-/// MY_PROJECT_EXPECT without a message.
-#define MY_PROJECT_MUST(...)                                                   \
-	::my_project::detail::must((__VA_ARGS__),                                  \
-							   #__VA_ARGS__,                                   \
-							   ::std::string_view{},                           \
-							   ::std::source_location::current())
+/// UNIVERSE_SIMULATION_EXPECT without a message.
+#define UNIVERSE_SIMULATION_MUST(...)                                          \
+	::universe_simulation::detail::must((__VA_ARGS__),                         \
+										#__VA_ARGS__,                          \
+										::std::string_view{},                  \
+										::std::source_location::current())
 
 // NOLINTEND(cppcoreguidelines-macro-usage)

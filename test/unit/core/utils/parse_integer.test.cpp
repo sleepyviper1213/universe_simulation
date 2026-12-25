@@ -9,8 +9,8 @@
 #include <limits>
 #include <string_view>
 
-using my_project::parse_integer;
-using my_project::ParseKind;
+using universe_simulation::parse_integer;
+using universe_simulation::ParseKind;
 
 TEST_CASE("Decimal integers parse, including the int64 bounds", "[parse]") {
 	CHECK(parse_integer("0") == 0);

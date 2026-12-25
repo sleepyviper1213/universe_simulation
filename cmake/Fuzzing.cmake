@@ -2,17 +2,17 @@ include_guard(GLOBAL)
 
 # libFuzzer builds of test/fuzz.
 #
-# With MY_PROJECT_BUILD_FUZZERS=ON every target of the project is compiled with
+# With UNIVERSE_SIMULATION_BUILD_FUZZERS=ON every target of the project is compiled with
 # coverage feedback for libFuzzer (-fsanitize=fuzzer-no-link) and with UBSan,
 # so the code the harnesses call is instrumented, not only the harnesses.
 # Each harness then links -fsanitize=fuzzer (test/fuzz/CMakeLists.txt).
-# AddressSanitizer comes from the configuration (MY_PROJECT_SANITIZER=Address).
+# AddressSanitizer comes from the configuration (UNIVERSE_SIMULATION_SANITIZER=Address).
 #
 # With it OFF, the harnesses link a replay driver instead and run the corpus
 # only, on every compiler, so a crashing input checked in stays a regression
 # test on Windows too.
 
-if(NOT MY_PROJECT_BUILD_FUZZERS)
+if(NOT UNIVERSE_SIMULATION_BUILD_FUZZERS)
     return()
 endif()
 
@@ -20,7 +20,7 @@ if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang"
    OR CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
     message(
         FATAL_ERROR
-            "MY_PROJECT_BUILD_FUZZERS needs Clang with the GNU command line; "
+            "UNIVERSE_SIMULATION_BUILD_FUZZERS needs Clang with the GNU command line; "
             "other compilers build the harnesses with the replay driver.")
 endif()
 

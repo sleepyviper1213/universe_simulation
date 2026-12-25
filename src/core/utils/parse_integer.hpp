@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-namespace my_project {
+namespace universe_simulation {
 
 /// What can go wrong reading a number.
 enum class ParseKind : std::uint8_t {
@@ -29,4 +29,4 @@ std::string format_as(const ParseError &error);
 [[nodiscard("the error is the only sign parsing failed")]]
 std::expected<std::int64_t, ParseError> parse_integer(std::string_view text);
 
-} // namespace my_project
+} // namespace universe_simulation

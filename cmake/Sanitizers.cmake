@@ -1,14 +1,14 @@
 include_guard(GLOBAL)
 
 
-set(MY_PROJECT_SANITIZER_CONFIGS "")
+set(UNIVERSE_SIMULATION_SANITIZER_CONFIGS "")
 
 function(copy_sanitizer_runtime target)
     # Stub. sanitizers/Address.cmake replaces this with the MSVC DLL staging
     # command when AddressSanitizer is registered.
 endfunction()
 
-function(_my_project_add_sanitizer_flags config)
+function(_universe_simulation_add_sanitizer_flags config)
     set(_cond "$<CONFIG:${config}>")
     set(_opts)
     foreach(_f IN LISTS ARGN)
@@ -26,35 +26,35 @@ endfunction()
 # other UBSan check and with ASan alone. Switch only that check off there; the
 # rest of UBSan stays on. Other platforms keep the full set.
 if(APPLE AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    set(MY_PROJECT_UBSAN_EXTRA_FLAGS -fno-sanitize=function)
+    set(UNIVERSE_SIMULATION_UBSAN_EXTRA_FLAGS -fno-sanitize=function)
 else()
-    set(MY_PROJECT_UBSAN_EXTRA_FLAGS)
+    set(UNIVERSE_SIMULATION_UBSAN_EXTRA_FLAGS)
 endif()
 
-function(_my_project_sanitizer_uninstrumented config reason)
+function(_universe_simulation_sanitizer_uninstrumented config reason)
     message(STATUS "${reason}; '${config}' builds WITHOUT instrumentation.")
 endfunction()
 
 # Set by sanitizers/Auto.cmake; Hardening.cmake reads it.
-set(MY_PROJECT_SANITIZE_AUTO_ACTIVE FALSE)
+set(UNIVERSE_SIMULATION_SANITIZE_AUTO_ACTIVE FALSE)
 
-if(NOT MY_PROJECT_SANITIZER)
-    set(MY_PROJECT_SANITIZER_CONFIGS
+if(NOT UNIVERSE_SIMULATION_SANITIZER)
+    set(UNIVERSE_SIMULATION_SANITIZER_CONFIGS
         ""
         CACHE INTERNAL "Registered sanitizer configuration type names" FORCE)
     message(
         STATUS
-            "sanitizers: configs not registered (MY_PROJECT_SANITIZER=OFF)")
+            "sanitizers: configs not registered (UNIVERSE_SIMULATION_SANITIZER=OFF)")
     return()
 endif()
 # ---------------------------------------------------------------------------
 # Register <Name> as a RelWithDebInfo-based configuration type
 # ---------------------------------------------------------------------------
-macro(_my_project_register_sanitizer_config config_name)
+macro(_universe_simulation_register_sanitizer_config config_name)
     string(TOUPPER "${config_name}" _prj_san_upper)
 
     if(CMAKE_CONFIGURATION_TYPES
-       AND NOT MY_PROJECT_ENABLE_COVERAGE
+       AND NOT UNIVERSE_SIMULATION_ENABLE_COVERAGE
        AND NOT "${config_name}" IN_LIST CMAKE_CONFIGURATION_TYPES)
         list(APPEND CMAKE_CONFIGURATION_TYPES "${config_name}")
         set(CMAKE_CONFIGURATION_TYPES
@@ -83,7 +83,7 @@ macro(_my_project_register_sanitizer_config config_name)
     endforeach()
 
     set(CMAKE_MAP_IMPORTED_CONFIG_${_prj_san_upper} Release RelWithDebInfo "")
-    list(APPEND MY_PROJECT_SANITIZER_CONFIGS "${config_name}")
+    list(APPEND UNIVERSE_SIMULATION_SANITIZER_CONFIGS "${config_name}")
     unset(_prj_san_upper)
 endmacro()
 
@@ -91,7 +91,7 @@ endmacro()
 # Families: each one registers its own configuration type, and its flags apply
 # only to that configuration, so several families can share one build tree.
 # ---------------------------------------------------------------------------
-function(_my_project_normalize_sanitizer_token token out_var)
+function(_universe_simulation_normalize_sanitizer_token token out_var)
     string(TOUPPER "${token}" _u)
     string(REPLACE "-" "" _u "${_u}")
     string(REPLACE "_" "" _u "${_u}")
@@ -123,14 +123,14 @@ function(_my_project_normalize_sanitizer_token token out_var)
     endif()
 endfunction()
 
-string(REPLACE "," ";" _prj_san_tokens "${MY_PROJECT_SANITIZER}")
+string(REPLACE "," ";" _prj_san_tokens "${UNIVERSE_SIMULATION_SANITIZER}")
 set(_prj_san_families "")
 foreach(_prj_san_token IN LISTS _prj_san_tokens)
-    _my_project_normalize_sanitizer_token("${_prj_san_token}" _prj_san_family)
+    _universe_simulation_normalize_sanitizer_token("${_prj_san_token}" _prj_san_family)
     if(NOT _prj_san_family)
         message(
             FATAL_ERROR
-                "MY_PROJECT_SANITIZER='${MY_PROJECT_SANITIZER}' has '${_prj_san_token}', "
+                "UNIVERSE_SIMULATION_SANITIZER='${UNIVERSE_SIMULATION_SANITIZER}' has '${_prj_san_token}', "
                 "which is not one of: AUTO, Address, Thread, Undefined, Realtime.")
     endif()
     list(APPEND _prj_san_families "${_prj_san_family}")
@@ -145,20 +145,20 @@ unset(_prj_san_token)
 unset(_prj_san_families)
 unset(_prj_san_family)
 
-set(MY_PROJECT_SANITIZER_CONFIGS
-    "${MY_PROJECT_SANITIZER_CONFIGS}"
+set(UNIVERSE_SIMULATION_SANITIZER_CONFIGS
+    "${UNIVERSE_SIMULATION_SANITIZER_CONFIGS}"
     CACHE INTERNAL "Registered sanitizer configuration type names" FORCE)
 
 if(CMAKE_BUILD_TYPE)
     set(_prj_type_strings Debug Release RelWithDebInfo MinSizeRel)
-    list(APPEND _prj_type_strings ${MY_PROJECT_SANITIZER_CONFIGS})
+    list(APPEND _prj_type_strings ${UNIVERSE_SIMULATION_SANITIZER_CONFIGS})
     set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS ${_prj_type_strings})
     unset(_prj_type_strings)
 endif()
 
 
-if(MY_PROJECT_SANITIZER_CONFIGS)
-    list(GET MY_PROJECT_SANITIZER_CONFIGS 0 _prj_san_cfg)
+if(UNIVERSE_SIMULATION_SANITIZER_CONFIGS)
+    list(GET UNIVERSE_SIMULATION_SANITIZER_CONFIGS 0 _prj_san_cfg)
     message(STATUS "sanitizers: extra build type: ${_prj_san_cfg}")
     if(NOT CMAKE_CONFIGURATION_TYPES)
         message(

@@ -6,13 +6,13 @@ include_guard(GLOBAL)
 # TSan, hence its own configuration. The runtime ships with clang for Linux and
 # macOS; MSVC, MinGW and GCC have none.
 
-_my_project_register_sanitizer_config(RealtimeSanitizer)
+_universe_simulation_register_sanitizer_config(RealtimeSanitizer)
 
 if(WIN32 OR NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    _my_project_sanitizer_uninstrumented(RealtimeSanitizer
+    _universe_simulation_sanitizer_uninstrumented(RealtimeSanitizer
         "RealtimeSanitizer needs clang's runtime on Linux or macOS")
 else()
-    _my_project_add_sanitizer_flags(RealtimeSanitizer
+    _universe_simulation_add_sanitizer_flags(RealtimeSanitizer
         -fsanitize=realtime -fno-omit-frame-pointer -g)
     message(STATUS "sanitizers: RealtimeSanitizer instruments with RTSan")
 endif()

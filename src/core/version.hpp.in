@@ -2,9 +2,9 @@
 
 #include <string_view>
 
-namespace my_project {
+namespace universe_simulation {
 
 /// The version in the top-level CMakeLists.txt.
 inline constexpr std::string_view VERSION = "@PROJECT_VERSION@";
 
-} // namespace my_project
+} // namespace universe_simulation

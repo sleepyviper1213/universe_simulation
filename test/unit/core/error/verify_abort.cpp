@@ -26,10 +26,12 @@ int main(int argc, char **argv) {
 	if (std::signal(SIGABRT, on_abort) == SIG_ERR) return EXIT_FAILURE;
 	const std::span args(argv, static_cast<std::size_t>(argc));
 	const std::string_view check = args.back();
-	if (check == "verify") MY_PROJECT_VERIFY(argc < 0, "the reason");
-	if (check == "must") MY_PROJECT_MUST(my_project::parse_integer("x"));
+	if (check == "verify") UNIVERSE_SIMULATION_VERIFY(argc < 0, "the reason");
+	if (check == "must")
+		UNIVERSE_SIMULATION_MUST(universe_simulation::parse_integer("x"));
 	if (check == "expect")
-		MY_PROJECT_EXPECT(my_project::parse_integer("x"), "the reason");
+		UNIVERSE_SIMULATION_EXPECT(universe_simulation::parse_integer("x"),
+								   "the reason");
 	(void)std::puts("continued after the check");
 	return EXIT_FAILURE;
 }

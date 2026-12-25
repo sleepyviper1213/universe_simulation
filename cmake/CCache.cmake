@@ -2,14 +2,14 @@ include_guard(GLOBAL)
 
 
 # The environment can set it too: a workflow preset takes no -D flag, which is
-# how CI switches ccache (MY_PROJECT_ENABLE_CCACHE=OFF in the workflow's env). It wins
+# how CI switches ccache (UNIVERSE_SIMULATION_ENABLE_CCACHE=OFF in the workflow's env). It wins
 # over the preset's value.
-if(DEFINED ENV{MY_PROJECT_ENABLE_CCACHE})
-    set(MY_PROJECT_ENABLE_CCACHE "$ENV{MY_PROJECT_ENABLE_CCACHE}")
+if(DEFINED ENV{UNIVERSE_SIMULATION_ENABLE_CCACHE})
+    set(UNIVERSE_SIMULATION_ENABLE_CCACHE "$ENV{UNIVERSE_SIMULATION_ENABLE_CCACHE}")
 endif()
 
-if(NOT MY_PROJECT_ENABLE_CCACHE)
-    message(STATUS "ccache: disabled (MY_PROJECT_ENABLE_CCACHE=OFF)")
+if(NOT UNIVERSE_SIMULATION_ENABLE_CCACHE)
+    message(STATUS "ccache: disabled (UNIVERSE_SIMULATION_ENABLE_CCACHE=OFF)")
     return()
 endif()
 

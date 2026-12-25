@@ -8,7 +8,7 @@ namespace {
 void BM_parse_integer(benchmark::State &state, std::string_view text) {
 	for (auto _ : state) {
 		benchmark::DoNotOptimize(text);
-		benchmark::DoNotOptimize(my_project::parse_integer(text));
+		benchmark::DoNotOptimize(universe_simulation::parse_integer(text));
 	}
 }
 

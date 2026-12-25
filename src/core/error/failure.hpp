@@ -4,7 +4,7 @@
 #include <system_error>
 #include <type_traits>
 
-namespace my_project {
+namespace universe_simulation {
 
 /**
  * \brief An error as data: which thing went wrong, and the facts a message
@@ -30,4 +30,4 @@ struct [[nodiscard("a dropped error is never reported")]] Failure {
 	friend bool operator==(const Failure &, const Failure &) = default;
 };
 
-} // namespace my_project
+} // namespace universe_simulation

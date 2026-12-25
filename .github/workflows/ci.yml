@@ -20,7 +20,7 @@ permissions:
 
 env:
   # Warnings fail the build in CI; the development presets leave them as warnings.
-  MY_PROJECT_WARNINGS_AS_ERRORS: "ON"
+  UNIVERSE_SIMULATION_WARNINGS_AS_ERRORS: "ON"
   VCPKG_ROOT: ${{ github.workspace }}/vcpkg
   VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-cache
 

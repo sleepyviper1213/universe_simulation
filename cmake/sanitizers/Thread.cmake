@@ -6,13 +6,13 @@ include_guard(GLOBAL)
 # none, so the config is uninstrumented on Windows and only the macOS and Linux
 # toolchains get *-tsan presets.
 
-_my_project_register_sanitizer_config(ThreadSanitizer)
+_universe_simulation_register_sanitizer_config(ThreadSanitizer)
 
 if(WIN32)
-    _my_project_sanitizer_uninstrumented(ThreadSanitizer
+    _universe_simulation_sanitizer_uninstrumented(ThreadSanitizer
         "Windows has no ThreadSanitizer runtime for MSVC or MinGW")
 else()
-    _my_project_add_sanitizer_flags(ThreadSanitizer
+    _universe_simulation_add_sanitizer_flags(ThreadSanitizer
         -fsanitize=thread -fno-omit-frame-pointer -g)
     # TSan gives every instrumented function an unwind cleanup (to pop its
     # shadow stack frame); a function with no personality of its own gets

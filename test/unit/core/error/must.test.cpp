@@ -24,26 +24,26 @@ TEST_CASE("MUST and EXPECT give the value and evaluate once", "[must]") {
 	const auto next = [&evaluations]() -> std::expected<int, std::string> {
 		return ++evaluations;
 	};
-	CHECK(MY_PROJECT_MUST(next()) == 1);
-	CHECK(MY_PROJECT_EXPECT(next(), "known good") == 2);
+	CHECK(UNIVERSE_SIMULATION_MUST(next()) == 1);
+	CHECK(UNIVERSE_SIMULATION_EXPECT(next(), "known good") == 2);
 	CHECK(evaluations == 2);
 }
 
 TEST_CASE("A move-only value is moved out of a temporary", "[must]") {
-	const auto box = MY_PROJECT_MUST(boxed());
+	const auto box = UNIVERSE_SIMULATION_MUST(boxed());
 	REQUIRE(box != nullptr);
 	CHECK(*box == 7);
 }
 
 TEST_CASE("A value is copied from a variable, which keeps it", "[must]") {
 	const std::expected<std::string, int> kept = "kept";
-	CHECK(MY_PROJECT_MUST(kept) == "kept");
+	CHECK(UNIVERSE_SIMULATION_MUST(kept) == "kept");
 	CHECK(kept == "kept");
 }
 
 TEST_CASE("An expected<void> and an unformattable error are accepted",
 		  "[must]") {
-	MY_PROJECT_MUST(nothing());
-	MY_PROJECT_EXPECT(nothing(), "nothing to give");
+	UNIVERSE_SIMULATION_MUST(nothing());
+	UNIVERSE_SIMULATION_EXPECT(nothing(), "nothing to give");
 	SUCCEED();
 }

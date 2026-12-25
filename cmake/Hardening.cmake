@@ -20,17 +20,17 @@ include(CheckPIESupported)
 # Stdlib hardening macros and _FORTIFY_SOURCE change inline functions in
 # headers: they are PUBLIC so every TU that includes our headers agrees.
 
-set(MY_PROJECT_HARDENING_COMPILE_OPTIONS "")
-set(MY_PROJECT_HARDENING_PUBLIC_COMPILE_OPTIONS "")
-set(MY_PROJECT_HARDENING_LINK_OPTIONS "")
-set(MY_PROJECT_HARDENING_EXE_LINK_OPTIONS "")
-set(MY_PROJECT_HARDENING_DEFINITIONS "")
-set(MY_PROJECT_HARDENING_C_COMPILE_OPTIONS "")
+set(UNIVERSE_SIMULATION_HARDENING_COMPILE_OPTIONS "")
+set(UNIVERSE_SIMULATION_HARDENING_PUBLIC_COMPILE_OPTIONS "")
+set(UNIVERSE_SIMULATION_HARDENING_LINK_OPTIONS "")
+set(UNIVERSE_SIMULATION_HARDENING_EXE_LINK_OPTIONS "")
+set(UNIVERSE_SIMULATION_HARDENING_DEFINITIONS "")
+set(UNIVERSE_SIMULATION_HARDENING_C_COMPILE_OPTIONS "")
 
 # ---------------------------------------------------------------------------
 # Normalize the user value
 # ---------------------------------------------------------------------------
-string(TOUPPER "${MY_PROJECT_HARDENING}" _harden_level)
+string(TOUPPER "${UNIVERSE_SIMULATION_HARDENING}" _harden_level)
 
 set(_enable_hardening FALSE)
 set(_libcpp_mode "")
@@ -51,16 +51,16 @@ elseif(_harden_level STREQUAL "DEBUG")
     set(_libcpp_mode "DEBUG")
 else()
     message(FATAL_ERROR
-        "MY_PROJECT_HARDENING must be one of: "
+        "UNIVERSE_SIMULATION_HARDENING must be one of: "
         "OFF, ON, none, fast, extensive, debug "
-        "(got '${MY_PROJECT_HARDENING}')")
+        "(got '${UNIVERSE_SIMULATION_HARDENING}')")
 endif()
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-function(_my_project_cxx_flag_supported flag out_var)
-    string(MAKE_C_IDENTIFIER "MY_PROJECT_HAS_${flag}" _cachevar)
+function(_universe_simulation_cxx_flag_supported flag out_var)
+    string(MAKE_C_IDENTIFIER "UNIVERSE_SIMULATION_HAS_${flag}" _cachevar)
     string(TOUPPER "${_cachevar}" _cachevar)
     if(NOT DEFINED ${_cachevar})
         if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -73,8 +73,8 @@ function(_my_project_cxx_flag_supported flag out_var)
     set(${out_var} ${${_cachevar}} PARENT_SCOPE)
 endfunction()
 
-function(_my_project_ld_flag_supported flag out_var)
-    string(MAKE_C_IDENTIFIER "MY_PROJECT_HAS_LD_${flag}" _cachevar)
+function(_universe_simulation_ld_flag_supported flag out_var)
+    string(MAKE_C_IDENTIFIER "UNIVERSE_SIMULATION_HAS_LD_${flag}" _cachevar)
     string(TOUPPER "${_cachevar}" _cachevar)
     if(NOT DEFINED ${_cachevar})
         check_linker_flag(CXX "${flag}" ${_cachevar})
@@ -82,25 +82,25 @@ function(_my_project_ld_flag_supported flag out_var)
     set(${out_var} ${${_cachevar}} PARENT_SCOPE)
 endfunction()
 
-macro(_my_project_harden_cflag flag)
-    _my_project_cxx_flag_supported("${flag}" _prj_ok)
+macro(_universe_simulation_harden_cflag flag)
+    _universe_simulation_cxx_flag_supported("${flag}" _prj_ok)
     if(_prj_ok)
-        list(APPEND MY_PROJECT_HARDENING_COMPILE_OPTIONS "${flag}")
+        list(APPEND UNIVERSE_SIMULATION_HARDENING_COMPILE_OPTIONS "${flag}")
         string(APPEND _c_log "${flag} ")
     endif()
 endmacro()
 
-macro(_my_project_harden_ldflag flag)
-    _my_project_ld_flag_supported("${flag}" _prj_ok)
+macro(_universe_simulation_harden_ldflag flag)
+    _universe_simulation_ld_flag_supported("${flag}" _prj_ok)
     if(_prj_ok)
-        list(APPEND MY_PROJECT_HARDENING_LINK_OPTIONS "${flag}")
+        list(APPEND UNIVERSE_SIMULATION_HARDENING_LINK_OPTIONS "${flag}")
         string(APPEND _l_log "${flag} ")
     endif()
 endmacro()
 
 # $<OR:$<CONFIG:AddressSanitizer>,$<CONFIG:ThreadSanitizer>,...> or empty
 set(_prj_san_cfg_genex "")
-foreach(_cfg IN LISTS MY_PROJECT_SANITIZER_CONFIGS)
+foreach(_cfg IN LISTS UNIVERSE_SIMULATION_SANITIZER_CONFIGS)
     if(_prj_san_cfg_genex STREQUAL "")
         set(_prj_san_cfg_genex "$<CONFIG:${_cfg}>")
     else()
@@ -110,7 +110,7 @@ endforeach()
 
 # Debug and RelWithDebInfo carry ASan and UBSan by default (Sanitizers.cmake):
 # fortify and the UBSan trap treat them like the sanitizer configurations.
-if(MY_PROJECT_SANITIZE_AUTO_ACTIVE)
+if(UNIVERSE_SIMULATION_SANITIZE_AUTO_ACTIVE)
     foreach(_cfg Debug RelWithDebInfo)
         if(_prj_san_cfg_genex STREQUAL "")
             set(_prj_san_cfg_genex "$<CONFIG:${_cfg}>")
@@ -149,53 +149,53 @@ set(_d_log "")
 if(_enable_hardening)
 
     if(MSVC)
-        list(APPEND MY_PROJECT_HARDENING_COMPILE_OPTIONS /sdl /GS /guard:cf)
-        list(APPEND MY_PROJECT_HARDENING_LINK_OPTIONS
+        list(APPEND UNIVERSE_SIMULATION_HARDENING_COMPILE_OPTIONS /sdl /GS /guard:cf)
+        list(APPEND UNIVERSE_SIMULATION_HARDENING_LINK_OPTIONS
              /guard:cf /DYNAMICBASE /NXCOMPAT /HIGHENTROPYVA)
         string(APPEND _c_log "/sdl /GS /guard:cf ")
         string(APPEND _l_log "/guard:cf /DYNAMICBASE /NXCOMPAT /HIGHENTROPYVA ")
 
         if(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64|X86")
-            list(APPEND MY_PROJECT_HARDENING_LINK_OPTIONS /CETCOMPAT)
+            list(APPEND UNIVERSE_SIMULATION_HARDENING_LINK_OPTIONS /CETCOMPAT)
             string(APPEND _l_log "/CETCOMPAT ")
         endif()
 
-        list(APPEND MY_PROJECT_HARDENING_DEFINITIONS _MSVC_STL_HARDENING=1)
+        list(APPEND UNIVERSE_SIMULATION_HARDENING_DEFINITIONS _MSVC_STL_HARDENING=1)
         string(APPEND _d_log "_MSVC_STL_HARDENING=1 ")
 
     else()
         # --- Red Hat CFLAGS (probed) ---------------------------------------
-        _my_project_harden_cflag(-fstack-protector-strong)
-        _my_project_harden_cflag(-fstack-clash-protection)
-        _my_project_harden_cflag(-fasynchronous-unwind-tables)
-        _my_project_harden_cflag(-grecord-gcc-switches)
-        _my_project_harden_cflag(-ftrivial-auto-var-init=zero)
+        _universe_simulation_harden_cflag(-fstack-protector-strong)
+        _universe_simulation_harden_cflag(-fstack-clash-protection)
+        _universe_simulation_harden_cflag(-fasynchronous-unwind-tables)
+        _universe_simulation_harden_cflag(-grecord-gcc-switches)
+        _universe_simulation_harden_cflag(-ftrivial-auto-var-init=zero)
 
         # Control-flow integrity: CET on x86, BTI+PAC on AArch64.
         # -mcet is obsolete; -fcf-protection is the surviving flag.
         if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|i.86|x86")
-            _my_project_harden_cflag(-fcf-protection=full)
+            _universe_simulation_harden_cflag(-fcf-protection=full)
         elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|ARM64|arm64")
-            _my_project_harden_cflag(-mbranch-protection=standard)
+            _universe_simulation_harden_cflag(-mbranch-protection=standard)
         else()
-            _my_project_harden_cflag(-fcf-protection=full)
-            _my_project_harden_cflag(-mbranch-protection=standard)
+            _universe_simulation_harden_cflag(-fcf-protection=full)
+            _universe_simulation_harden_cflag(-mbranch-protection=standard)
         endif()
 
         # Fedora packaging metadata; skipped everywhere the plugin is absent.
-        _my_project_harden_cflag(-fplugin=annobin)
+        _universe_simulation_harden_cflag(-fplugin=annobin)
 
         # C only (RH CFLAGS). Harmless no-op on C++ TUs via COMPILE_LANGUAGE.
-        _my_project_cxx_flag_supported(-Werror=implicit-function-declaration _has_ifd)
+        _universe_simulation_cxx_flag_supported(-Werror=implicit-function-declaration _has_ifd)
         if(_has_ifd)
-            list(APPEND MY_PROJECT_HARDENING_C_COMPILE_OPTIONS
+            list(APPEND UNIVERSE_SIMULATION_HARDENING_C_COMPILE_OPTIONS
                  -Werror=implicit-function-declaration)
             string(APPEND _c_log "-Werror=implicit-function-declaration (C) ")
         endif()
 
         # libstdc++ lightweight bounds checks (RH: -D_GLIBCXX_ASSERTIONS)
         if(_uses_libstdcxx)
-            list(APPEND MY_PROJECT_HARDENING_DEFINITIONS _GLIBCXX_ASSERTIONS)
+            list(APPEND UNIVERSE_SIMULATION_HARDENING_DEFINITIONS _GLIBCXX_ASSERTIONS)
             string(APPEND _d_log "_GLIBCXX_ASSERTIONS ")
         endif()
 
@@ -211,7 +211,7 @@ if(_enable_hardening)
                 set(_macro _LIBCPP_HARDENING_MODE_DEBUG)
             endif()
             if(_macro)
-                list(APPEND MY_PROJECT_HARDENING_DEFINITIONS
+                list(APPEND UNIVERSE_SIMULATION_HARDENING_DEFINITIONS
                      _LIBCPP_HARDENING_MODE=${_macro})
                 string(APPEND _d_log "_LIBCPP_HARDENING_MODE=${_macro} ")
             endif()
@@ -234,7 +234,7 @@ if(_enable_hardening)
             else()
                 set(_prj_fortify_skip "$<CONFIG:Debug>")
             endif()
-            list(APPEND MY_PROJECT_HARDENING_PUBLIC_COMPILE_OPTIONS
+            list(APPEND UNIVERSE_SIMULATION_HARDENING_PUBLIC_COMPILE_OPTIONS
                  "$<$<NOT:${_prj_fortify_skip}>:-U_FORTIFY_SOURCE>"
                  "$<$<NOT:${_prj_fortify_skip}>:-D_FORTIFY_SOURCE=${_fortify}>")
             string(APPEND _c_log
@@ -245,17 +245,17 @@ if(_enable_hardening)
 
         # --- Red Hat / OpenSSF LDFLAGS (ELF) --------------------------------
         if(NOT APPLE)
-            _my_project_harden_ldflag(-Wl,-z,relro)
-            _my_project_harden_ldflag(-Wl,-z,now)
-            _my_project_harden_ldflag(-Wl,-z,noexecstack)
-            _my_project_harden_ldflag(-Wl,-z,separate-code)
-            _my_project_harden_ldflag(-Wl,--as-needed)
-            _my_project_harden_ldflag(-Wl,--no-copy-dt-needed-entries)
+            _universe_simulation_harden_ldflag(-Wl,-z,relro)
+            _universe_simulation_harden_ldflag(-Wl,-z,now)
+            _universe_simulation_harden_ldflag(-Wl,-z,noexecstack)
+            _universe_simulation_harden_ldflag(-Wl,-z,separate-code)
+            _universe_simulation_harden_ldflag(-Wl,--as-needed)
+            _universe_simulation_harden_ldflag(-Wl,--no-copy-dt-needed-entries)
 
             # -z defs catches underlinking.
-            _my_project_ld_flag_supported(-Wl,-z,defs _has_defs)
+            _universe_simulation_ld_flag_supported(-Wl,-z,defs _has_defs)
             if(_has_defs)
-                list(APPEND MY_PROJECT_HARDENING_EXE_LINK_OPTIONS -Wl,-z,defs)
+                list(APPEND UNIVERSE_SIMULATION_HARDENING_EXE_LINK_OPTIONS -Wl,-z,defs)
                 string(APPEND _l_log "-Wl,-z,defs (exe) ")
             endif()
         endif()
@@ -264,24 +264,24 @@ if(_enable_hardening)
     endif()
 
     # Optional UBSan trap (not a RH flag; opt-in)
-    if(MY_PROJECT_HARDENING_UBSAN_TRAP AND NOT MSVC)
-        _my_project_cxx_flag_supported("-fsanitize=undefined" _has_ubsan)
-        _my_project_cxx_flag_supported("-fsanitize-trap=undefined" _has_ubsan_trap)
+    if(UNIVERSE_SIMULATION_HARDENING_UBSAN_TRAP AND NOT MSVC)
+        _universe_simulation_cxx_flag_supported("-fsanitize=undefined" _has_ubsan)
+        _universe_simulation_cxx_flag_supported("-fsanitize-trap=undefined" _has_ubsan_trap)
         if(_has_ubsan AND _has_ubsan_trap)
             # Do not stack trap-UBSan on top of sanitizer configs that already
             # pass -fsanitize=undefined (or an incompatible sanitizer runtime).
             if(_prj_san_cfg_genex)
                 set(_ubsan_ok "$<NOT:${_prj_san_cfg_genex}>")
-                list(APPEND MY_PROJECT_HARDENING_COMPILE_OPTIONS
+                list(APPEND UNIVERSE_SIMULATION_HARDENING_COMPILE_OPTIONS
                      "$<${_ubsan_ok}:-fsanitize=undefined>"
                      "$<${_ubsan_ok}:-fsanitize-trap=undefined>")
-                list(APPEND MY_PROJECT_HARDENING_LINK_OPTIONS
+                list(APPEND UNIVERSE_SIMULATION_HARDENING_LINK_OPTIONS
                      "$<${_ubsan_ok}:-fsanitize=undefined>"
                      "$<${_ubsan_ok}:-fsanitize-trap=undefined>")
             else()
-                list(APPEND MY_PROJECT_HARDENING_COMPILE_OPTIONS
+                list(APPEND UNIVERSE_SIMULATION_HARDENING_COMPILE_OPTIONS
                      -fsanitize=undefined -fsanitize-trap=undefined)
-                list(APPEND MY_PROJECT_HARDENING_LINK_OPTIONS
+                list(APPEND UNIVERSE_SIMULATION_HARDENING_LINK_OPTIONS
                      -fsanitize=undefined -fsanitize-trap=undefined)
             endif()
             string(APPEND _c_log "-fsanitize=undefined -fsanitize-trap=undefined (non-sanitizer configs) ")
@@ -318,14 +318,14 @@ endif()
 
 unset(_prj_san_cfg_genex)
 
-set_property(GLOBAL PROPERTY MY_PROJECT_HARDENING_ENABLED ${_enable_hardening})
+set_property(GLOBAL PROPERTY UNIVERSE_SIMULATION_HARDENING_ENABLED ${_enable_hardening})
 
 # ---------------------------------------------------------------------------
 # Public helper
 # ---------------------------------------------------------------------------
 
 function(enable_hardening target)
-    get_property(_on GLOBAL PROPERTY MY_PROJECT_HARDENING_ENABLED)
+    get_property(_on GLOBAL PROPERTY UNIVERSE_SIMULATION_HARDENING_ENABLED)
     if(NOT _on)
         return()
     endif()
@@ -347,31 +347,31 @@ function(enable_hardening target)
         set(_pub PUBLIC)
     endif()
 
-    if(MY_PROJECT_HARDENING_COMPILE_OPTIONS)
-        set(_options ${MY_PROJECT_HARDENING_COMPILE_OPTIONS})
+    if(UNIVERSE_SIMULATION_HARDENING_COMPILE_OPTIONS)
+        set(_options ${UNIVERSE_SIMULATION_HARDENING_COMPILE_OPTIONS})
         target_compile_options(${target} ${_priv} ${_options})
     endif()
 
-    if(MY_PROJECT_HARDENING_PUBLIC_COMPILE_OPTIONS)
-        set(_options ${MY_PROJECT_HARDENING_PUBLIC_COMPILE_OPTIONS})
+    if(UNIVERSE_SIMULATION_HARDENING_PUBLIC_COMPILE_OPTIONS)
+        set(_options ${UNIVERSE_SIMULATION_HARDENING_PUBLIC_COMPILE_OPTIONS})
         target_compile_options(${target} ${_pub} ${_options})
     endif()
 
-    if(MY_PROJECT_HARDENING_C_COMPILE_OPTIONS)
-        foreach(_flag IN LISTS MY_PROJECT_HARDENING_C_COMPILE_OPTIONS)
+    if(UNIVERSE_SIMULATION_HARDENING_C_COMPILE_OPTIONS)
+        foreach(_flag IN LISTS UNIVERSE_SIMULATION_HARDENING_C_COMPILE_OPTIONS)
             set(_options "$<$<COMPILE_LANGUAGE:C>:${_flag}>")
             target_compile_options(${target} ${_priv} ${_options})
         endforeach()
     endif()
 
     # PUBLIC: header-inline checks must agree across TUs (ODR).
-    if(MY_PROJECT_HARDENING_DEFINITIONS)
-        set(_options ${MY_PROJECT_HARDENING_DEFINITIONS})
+    if(UNIVERSE_SIMULATION_HARDENING_DEFINITIONS)
+        set(_options ${UNIVERSE_SIMULATION_HARDENING_DEFINITIONS})
         target_compile_definitions(${target} ${_pub} ${_options})
     endif()
 
-    if(MY_PROJECT_HARDENING_LINK_OPTIONS)
-        set(_options ${MY_PROJECT_HARDENING_LINK_OPTIONS})
+    if(UNIVERSE_SIMULATION_HARDENING_LINK_OPTIONS)
+        set(_options ${UNIVERSE_SIMULATION_HARDENING_LINK_OPTIONS})
         if(_type STREQUAL "STATIC_LIBRARY" OR _type STREQUAL "INTERFACE_LIBRARY")
             target_link_options(${target} INTERFACE ${_options})
         else()
@@ -379,8 +379,8 @@ function(enable_hardening target)
         endif()
     endif()
 
-    if(MY_PROJECT_HARDENING_EXE_LINK_OPTIONS AND _type STREQUAL "EXECUTABLE")
-        set(_options ${MY_PROJECT_HARDENING_EXE_LINK_OPTIONS})
+    if(UNIVERSE_SIMULATION_HARDENING_EXE_LINK_OPTIONS AND _type STREQUAL "EXECUTABLE")
+        set(_options ${UNIVERSE_SIMULATION_HARDENING_EXE_LINK_OPTIONS})
         target_link_options(${target} PRIVATE ${_options})
     endif()
 

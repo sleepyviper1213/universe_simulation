@@ -11,20 +11,21 @@
 // An assertion that stays on in release builds.
 //
 // assert() vanishes under NDEBUG, so a broken invariant goes unnoticed in the
-// build that runs in production. MY_PROJECT_VERIFY states a condition the
-// program cannot continue without: if it is false the process reports where
+// build that runs in production. UNIVERSE_SIMULATION_VERIFY states a condition
+// the program cannot continue without: if it is false the process reports where
 // and why, then aborts. Use it for broken invariants, never for a failure the
 // caller can handle: that is a std::expected.
 //
-//   MY_PROJECT_VERIFY(index < size_);
-//   MY_PROJECT_VERIFY(fd >= 0, "the log is opened at start-up");
+//   UNIVERSE_SIMULATION_VERIFY(index < size_);
+//   UNIVERSE_SIMULATION_VERIFY(fd >= 0, "the log is opened at start-up");
 //
 // The condition is evaluated exactly once. The message is optional and must be
 // a string literal or string_view.
-namespace my_project::detail {
+namespace universe_simulation::detail {
 
-// Not MY_PROJECT_ATTRIBUTE: this header is installed (see core/config.hpp).
-[[noreturn]] MY_PROJECT_COLD_FN inline void
+// Not UNIVERSE_SIMULATION_ATTRIBUTE: this header is installed (see
+// core/config.hpp).
+[[noreturn]] UNIVERSE_SIMULATION_COLD_FN inline void
 verify_failed(const char *condition, std::string_view message,
 			  const std::source_location &where) {
 	fmt::println(stderr,
@@ -35,15 +36,15 @@ verify_failed(const char *condition, std::string_view message,
 				 where.function_name());
 	if (!message.empty()) fmt::println(stderr, "  {}", message);
 	(void)std::fflush(stderr);
-	MY_PROJECT_TERMINATE();
+	UNIVERSE_SIMULATION_TERMINATE();
 }
 
-} // namespace my_project::detail
+} // namespace universe_simulation::detail
 
-#define MY_PROJECT_VERIFY(condition, ...)                                      \
+#define UNIVERSE_SIMULATION_VERIFY(condition, ...)                             \
 	do {                                                                       \
 		if (!(condition)) [[unlikely]]                                         \
-			::my_project::detail::verify_failed(                               \
+			::universe_simulation::detail::verify_failed(                      \
 				#condition,                                                    \
 				::std::string_view{__VA_ARGS__},                               \
 				::std::source_location::current());                            \

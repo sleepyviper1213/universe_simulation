@@ -1,6 +1,6 @@
 include_guard(GLOBAL)
 
-if(MY_PROJECT_ENABLE_CLANG_TIDY)
+if(UNIVERSE_SIMULATION_ENABLE_CLANG_TIDY)
     find_program(CLANG_TIDY clang-tidy)
 
     if(CLANG_TIDY)
@@ -41,7 +41,7 @@ if(MY_PROJECT_ENABLE_CLANG_TIDY)
 
 endif()
 
-if(MY_PROJECT_ENABLE_CPPCHECK)
+if(UNIVERSE_SIMULATION_ENABLE_CPPCHECK)
 
     find_program(CPPCHECK cppcheck)
 

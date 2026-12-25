@@ -15,7 +15,7 @@
             ],
             "cacheVariables": {
                 "CMAKE_CONFIGURATION_TYPES": "Debug;Release;RelWithDebInfo;AddressSanitizer",
-                "MY_PROJECT_SANITIZER": "AUTO;Address"
+                "UNIVERSE_SIMULATION_SANITIZER": "AUTO;Address"
             }
         }
     ],

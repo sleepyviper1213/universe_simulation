@@ -27,7 +27,7 @@ AlwaysBreakAfterReturnType: None
 AlwaysBreakBeforeMultilineStrings: false
 AlwaysBreakTemplateDeclarations: Yes
 AttributeMacros:
-  ['__capability', '__output', '__unused', 'MY_PROJECT_ATTRIBUTE']
+  ['__capability', '__output', '__unused', 'UNIVERSE_SIMULATION_ATTRIBUTE']
 BinPackArguments: false
 BinPackParameters: true
 BitFieldColonSpacing: Both

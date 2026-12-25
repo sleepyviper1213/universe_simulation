@@ -12,9 +12,9 @@
 #include <string_view>
 #include <system_error>
 
-namespace my_project {
+namespace universe_simulation {
 namespace {
-MY_PROJECT_ATTRIBUTE(cold) std::unexpected<ParseError>
+UNIVERSE_SIMULATION_ATTRIBUTE(cold) std::unexpected<ParseError>
 fail(ParseKind kind, std::string_view text) {
 	return std::unexpected(
 		ParseError{.kind = kind, .quoted = std::string(text)});
@@ -28,7 +28,7 @@ std::string format_as(const ParseError &error) {
 	case ParseKind::OutOfRange:
 		return fmt::format("'{}' does not fit in 64 bits", error.quoted);
 	}
-	MY_PROJECT_UNREACHABLE();
+	UNIVERSE_SIMULATION_UNREACHABLE();
 }
 
 std::expected<std::int64_t, ParseError> parse_integer(std::string_view text) {
@@ -44,4 +44,4 @@ std::expected<std::int64_t, ParseError> parse_integer(std::string_view text) {
 	return value;
 }
 
-} // namespace my_project
+} // namespace universe_simulation

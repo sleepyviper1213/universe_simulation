@@ -1,4 +1,4 @@
-# my_project
+# universe_simulation
 
 A C++23 project template built on CMake presets and vcpkg. It comes with warnings,
 hardening, sanitizers, static analysis, coverage, unit tests, fuzzing and benchmarks
@@ -14,7 +14,7 @@ project once, before the first build:
 python scripts/init.py order_book --author "Ada Lovelace" --description "An order book"
 ```
 
-The name must be `snake_case`. The script replaces `my_project` and `MY_PROJECT` in
+The name must be `snake_case`. The script replaces `universe_simulation` and `UNIVERSE_SIMULATION` in
 every file, this one included, and then deletes itself. `--author` updates `LICENSE`
 and `--description` updates `CMakeLists.txt`; both are optional. Afterwards, delete
 this section.
@@ -87,12 +87,12 @@ modules there.
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `MY_PROJECT_BUILD_TESTS` | `ON` | Build the unit tests and fuzz harnesses |
-| `MY_PROJECT_BUILD_BENCHMARKS` | `ON` | Build the benchmarks |
-| `MY_PROJECT_INSTALL` | `ON` | Generate the install and package targets |
-| `MY_PROJECT_WARNINGS_AS_ERRORS` | `OFF` | Can also be set as an environment variable |
-| `MY_PROJECT_HARDENING` | `ON` | `OFF`, `ON`, `none`, `fast`, `extensive` or `debug` |
-| `MY_PROJECT_SANITIZER` | `AUTO` | `AUTO`, `OFF`, `Address`, `Thread`, `Undefined` or `Realtime` |
+| `UNIVERSE_SIMULATION_BUILD_TESTS` | `ON` | Build the unit tests and fuzz harnesses |
+| `UNIVERSE_SIMULATION_BUILD_BENCHMARKS` | `ON` | Build the benchmarks |
+| `UNIVERSE_SIMULATION_INSTALL` | `ON` | Generate the install and package targets |
+| `UNIVERSE_SIMULATION_WARNINGS_AS_ERRORS` | `OFF` | Can also be set as an environment variable |
+| `UNIVERSE_SIMULATION_HARDENING` | `ON` | `OFF`, `ON`, `none`, `fast`, `extensive` or `debug` |
+| `UNIVERSE_SIMULATION_SANITIZER` | `AUTO` | `AUTO`, `OFF`, `Address`, `Thread`, `Undefined` or `Realtime` |
 
 The first three default to `OFF` when the project is a subdirectory of another one.
 The full list is in [cmake/ProjectOptions.cmake](cmake/ProjectOptions.cmake).
@@ -102,8 +102,8 @@ The full list is in [cmake/ProjectOptions.cmake](cmake/ProjectOptions.cmake).
 Once installed with `cmake --install`:
 
 ```cmake
-find_package(my_project CONFIG REQUIRED)
-target_link_libraries(your_target PRIVATE my_project::core)
+find_package(universe_simulation CONFIG REQUIRED)
+target_link_libraries(your_target PRIVATE universe_simulation::core)
 ```
 
 ## License

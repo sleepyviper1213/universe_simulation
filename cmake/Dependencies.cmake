@@ -6,10 +6,10 @@ find_package(fmt CONFIG REQUIRED)
 find_package(spdlog CONFIG REQUIRED)
 find_package(CLI11 CONFIG REQUIRED)
 
-if(MY_PROJECT_BUILD_TESTS)
+if(UNIVERSE_SIMULATION_BUILD_TESTS)
     find_package(Catch2 3 CONFIG REQUIRED)
 endif()
 
-if(MY_PROJECT_BUILD_BENCHMARKS)
+if(UNIVERSE_SIMULATION_BUILD_BENCHMARKS)
     find_package(benchmark CONFIG REQUIRED)
 endif()

@@ -19,7 +19,7 @@ export UBSAN_OPTIONS="halt_on_error=1:print_stacktrace=1"
 
 for source in test/fuzz/*.fuzz.cpp; do
     harness="$(basename "$source" .fuzz.cpp)"
-    binary="build/$preset/test/fuzz/AddressSanitizer/my_project_fuzz_$harness"
+    binary="build/$preset/test/fuzz/AddressSanitizer/universe_simulation_fuzz_$harness"
     if [ ! -x "$binary" ]; then
         echo "error: $binary not found. Build it first: cmake --workflow --preset $preset" >&2
         exit 1

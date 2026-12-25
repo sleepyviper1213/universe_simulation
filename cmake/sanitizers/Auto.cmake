@@ -3,7 +3,7 @@ include_guard(GLOBAL)
 # AUTO: ASan + UBSan in the Debug and RelWithDebInfo configurations of this
 # tree (top-level GCC/Clang builds, not Windows), when a link probe shows them
 # working. No new configuration type: the flags go to the two configurations
-# people develop in. Release is never instrumented. MY_PROJECT_SANITIZER=OFF turns it
+# people develop in. Release is never instrumented. UNIVERSE_SIMULATION_SANITIZER=OFF turns it
 # off; AUTO can sit in a list with other families (AUTO;Thread).
 
 if(NOT PROJECT_IS_TOP_LEVEL)
@@ -18,17 +18,17 @@ endif()
 include(CheckCXXSourceCompiles)
 set(CMAKE_REQUIRED_FLAGS "-fsanitize=address,undefined")
 set(CMAKE_REQUIRED_LINK_OPTIONS "-fsanitize=address,undefined")
-check_cxx_source_compiles("int main() { return 0; }" MY_PROJECT_HAS_ASAN_UBSAN)
+check_cxx_source_compiles("int main() { return 0; }" UNIVERSE_SIMULATION_HAS_ASAN_UBSAN)
 unset(CMAKE_REQUIRED_FLAGS)
 unset(CMAKE_REQUIRED_LINK_OPTIONS)
-if(NOT MY_PROJECT_HAS_ASAN_UBSAN)
+if(NOT UNIVERSE_SIMULATION_HAS_ASAN_UBSAN)
     message(STATUS "sanitizers: ASan+UBSan probe failed; Debug and RelWithDebInfo stay uninstrumented")
     return()
 endif()
 
-set(MY_PROJECT_SANITIZE_AUTO_ACTIVE TRUE)
+set(UNIVERSE_SIMULATION_SANITIZE_AUTO_ACTIVE TRUE)
 set(_prj_dbg "$<CONFIG:Debug,RelWithDebInfo>")
-foreach(_f -fsanitize=address,undefined ${MY_PROJECT_UBSAN_EXTRA_FLAGS}
+foreach(_f -fsanitize=address,undefined ${UNIVERSE_SIMULATION_UBSAN_EXTRA_FLAGS}
            -fno-omit-frame-pointer -fno-sanitize-recover=all)
     add_compile_options("$<${_prj_dbg}:${_f}>")
     add_link_options("$<${_prj_dbg}:${_f}>")
