@@ -2,6 +2,7 @@
 
 include(CMakeFindDependencyMacro)
 find_dependency(fmt CONFIG)
+find_dependency(Eigen3 CONFIG)
 find_dependency(mp-units CONFIG)
 
 include("${CMAKE_CURRENT_LIST_DIR}/universe_simulationTargets.cmake")
