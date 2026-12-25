@@ -7,6 +7,7 @@ add_executable(universe_simulation_unit_test
     unit/physics/black_hole.test.cpp
     unit/physics/orbit.test.cpp
     unit/physics/photon.test.cpp
+    unit/physics/roche.test.cpp
     unit/physics/runge_kutta.test.cpp)
 target_link_libraries(universe_simulation_unit_test PRIVATE
     Catch2::Catch2WithMain
