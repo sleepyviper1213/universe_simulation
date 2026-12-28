@@ -219,18 +219,17 @@ void Simulation::refresh_figures() {
 	figures_.camera_time = format_duration(scale.to_si(scene_.camera_time));
 	const physics::Radius roche = physics::roche_limit(
 		scene_.settings.mass, STAR_DENSITY, physics::Cohesion::Fluid);
-	figures_.roche_limit = roche > physics::HORIZON_RADIUS
-							   ? length(roche)
-							   : tr("inside the horizon");
-	figures_.light_energy =
-		tr("1 ± %1").arg(physics::grazing_energy_drift(
-							 distance,
-							 {.near_hole = double{render::RELATIVE_STEP},
-							  .growth    = double{render::RELATIVE_STEP_GROWTH},
-							  .far_away  = double{render::MAX_RELATIVE_STEP}}),
-						 0,
-						 'e',
-						 1);
+	figures_.roche_limit  = roche > physics::HORIZON_RADIUS
+								? length(roche)
+								: tr("inside the horizon");
+	figures_.light_energy = tr("1 ± %1").arg(
+		physics::grazing_energy_drift(
+			distance,
+			{.angle      = double{render::ANGLE_STEP},
+			 .max_change = double{render::MAX_INVERSE_RADIUS_STEP}}),
+		0,
+		'e',
+		1);
 	figures_.shadow_diameter =
 		tr("%1°").arg(shadow_diameter.numerical_value_in(degree), 0, 'f', 2);
 	figures_.frame_rate = tr("%1 fps").arg(rate, 0, 'f', 0);

@@ -38,12 +38,11 @@ struct FrameUniforms {
 
 static_assert(sizeof(FrameUniforms) == 6 * 16);
 
-/// Length of an integration step near the hole, as a fraction of the radius.
-SHARED_CONSTANT float RELATIVE_STEP = 0.08F;
-/// Further out it is this times the radius, up to a limit: light bends less
-/// there, and the longer steps halve the work.
-SHARED_CONSTANT float RELATIVE_STEP_GROWTH = 0.01F;
-SHARED_CONSTANT float MAX_RELATIVE_STEP    = 0.25F;
+/// Angle around the hole that an integration step covers.
+SHARED_CONSTANT float ANGLE_STEP = 0.2F;
+/// Less if 1/r would change by more than about this over the step, as it does
+/// for light that heads almost straight for the hole.
+SHARED_CONSTANT float MAX_INVERSE_RADIUS_STEP = 0.05F;
 
 /// The disk's pattern is drawn afresh over this many units of time: rotating it
 /// for longer would shear it into ever thinner spirals.

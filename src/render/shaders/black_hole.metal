@@ -9,105 +9,114 @@
 using namespace metal;
 using namespace universe_simulation::render;
 
-constant float HORIZON_RADIUS = 2.0f;
-constant int MAX_STEPS        = 400;
+constant float HORIZON_RADIUS       = 2.0f;
+constant float PHOTON_SPHERE_RADIUS = 3.0f;
+constant int MAX_STEPS              = 200;
 
 // ---------------------------------------------------------------------------
-// Light paths. The equation is derived in physics/photon.hpp.
+// Light paths. Each stays in a plane through the centre of the hole, where
+// u = 1/r obeys u'' = 3u^2 - u, the prime being the derivative by the angle
+// around the centre (see physics/photon.hpp). So two numbers are all there is
+// to integrate, and u = 0 is infinitely far away.
 // ---------------------------------------------------------------------------
 
-struct Photon {
-	float3 position;
-	float3 velocity;
+struct PathPoint {
+	float u;
+	float slope; ///< u', the change of u per radian.
 };
 
-static float3 acceleration(float3 position, float h_squared) {
-	const float r_squared = dot(position, position);
-	return position *
-		   (-3.0f * h_squared / (r_squared * r_squared * sqrt(r_squared)));
-}
-
-/// The ray seen along \p direction by an observer at rest at \p position.
-static Photon launch_photon(float3 position, float3 direction) {
-	const float r             = length(position);
-	const float3 radial       = position / r;
-	const float3 along_radius = radial * dot(direction, radial);
-	Photon photon;
-	photon.position = position;
-	photon.velocity = along_radius + (direction - along_radius) /
-										 sqrt(1.0f - HORIZON_RADIUS / r);
-	return photon;
-}
+static float bend(float u) { return u * (3.0f * u - 1.0f); }
 
 /// One fourth-order Runge-Kutta step.
-static Photon advance_photon(Photon p, float h_squared, float dt) {
-	const float3 x  = p.position;
-	const float3 v  = p.velocity;
-	const float3 a1 = acceleration(x, h_squared);
-	const float3 v2 = v + a1 * (dt * 0.5f);
-	const float3 a2 = acceleration(x + v * (dt * 0.5f), h_squared);
-	const float3 v3 = v + a2 * (dt * 0.5f);
-	const float3 a3 = acceleration(x + v2 * (dt * 0.5f), h_squared);
-	const float3 v4 = v + a3 * dt;
-	const float3 a4 = acceleration(x + v3 * dt, h_squared);
-	Photon next;
-	next.position = x + (v + (v2 + v3) * 2.0f + v4) * (dt / 6.0f);
-	next.velocity = v + (a1 + (a2 + a3) * 2.0f + a4) * (dt / 6.0f);
+static PathPoint advance_path(PathPoint p, float step) {
+	const float half_step = 0.5f * step;
+	const float bend1     = bend(p.u);
+	const float slope2    = p.slope + bend1 * half_step;
+	const float bend2     = bend(p.u + p.slope * half_step);
+	const float slope3    = p.slope + bend2 * half_step;
+	const float bend3     = bend(p.u + slope2 * half_step);
+	const float slope4    = p.slope + bend3 * step;
+	const float bend4     = bend(p.u + slope3 * step);
+	PathPoint next;
+	next.u =
+		p.u + (p.slope + 2.0f * (slope2 + slope3) + slope4) * (step / 6.0f);
+	next.slope =
+		p.slope + (bend1 + 2.0f * (bend2 + bend3) + bend4) * (step / 6.0f);
 	return next;
 }
 
-/// Where the step of length \p dt from \p a to \p b passes the plane y = 0. The
-/// steps are too long for a straight line: this follows the cubic through both
-/// ends that has their velocities.
-static Photon cross_disk_plane(Photon a, Photon b, float dt) {
-	const float3 chord = b.position - a.position;
-	const float3 start = a.velocity * dt;
-	const float3 bend  = 3.0f * chord - 2.0f * start - b.velocity * dt;
-	const float3 twist = start + b.velocity * dt - 2.0f * chord;
+/// The cubic through both ends of a step that has their slopes. Its argument
+/// runs from 0 to 1 over the step.
+struct StepCubic {
+	float a, b, c, d;
 
-	float t = -a.position.y / chord.y;
-	for (int i = 0; i < 2; ++i) { // Newton's method
-		const float y =
-			((twist.y * t + bend.y) * t + start.y) * t + a.position.y;
-		const float slope = (3.0f * twist.y * t + 2.0f * bend.y) * t + start.y;
-		t                 = clamp(t - y / slope, 0.0f, 1.0f);
+	StepCubic(PathPoint from, PathPoint to, float step) {
+		const float rise = to.u - from.u;
+		d                = from.u;
+		c                = from.slope * step;
+		b                = 3.0f * rise - 2.0f * c - to.slope * step;
+		a                = c + to.slope * step - 2.0f * rise;
 	}
-	Photon hit;
-	hit.position = ((twist * t + bend) * t + start) * t + a.position;
-	hit.velocity = ((3.0f * twist * t + 2.0f * bend) * t + start) / dt;
-	return hit;
-}
+
+	float at(float t) const { return ((a * t + b) * t + c) * t + d; }
+
+	/// Where it is zero, for a step that ends at or below zero.
+	float root() const {
+		float t = d / -(a + b + c); // of the straight line
+		for (int i = 0; i < 2; ++i) // Newton's method
+			t -= at(t) / ((3.0f * a * t + 2.0f * b) * t + c);
+		return t;
+	}
+};
 
 // ---------------------------------------------------------------------------
 // Noise
 // ---------------------------------------------------------------------------
 
-/// Three uniform numbers in [0, 1) for a lattice point (pcg3d, Jarzynski and
-/// Olano 2020).
-static float3 hash(int3 cell) {
-	uint3 v = uint3(cell) * 1'664'525u + 1'013'904'223u;
+constant uint HASH_FACTOR = 1'664'525u;
+
+/// What hash() starts from. One cell further along an axis, it is HASH_FACTOR
+/// more there.
+static uint3 hash_seed(int3 cell) {
+	return uint3(cell) * HASH_FACTOR + 1'013'904'223u;
+}
+
+/// The first round of hash(), and the bits it mixes in.
+static uint3 hash_round(uint3 v) {
 	v.x += v.y * v.z;
 	v.y += v.z * v.x;
 	v.z += v.x * v.y;
-	v = v ^ (v >> 16u);
+	return v ^ (v >> 16u);
+}
+
+/// Three uniform numbers in [0, 1) for a lattice point (pcg3d, Jarzynski and
+/// Olano 2020).
+static float3 hash(int3 cell) {
+	uint3 v = hash_round(hash_seed(cell));
 	v.x += v.y * v.z;
 	v.y += v.z * v.x;
 	v.z += v.x * v.y;
 	return float3(v >> 8u) * (1.0f / 16777216.0f);
 }
 
+/// The first of the numbers hash() gives, from its seed.
+static float hash_x(uint x, uint y, uint z) {
+	const uint3 v = hash_round(uint3(x, y, z));
+	return float((v.x + v.y * v.z) >> 8u) * (1.0f / 16777216.0f);
+}
+
+/// Noise is about half the work in a picture, and most of that is hashing: the
+/// eight corners share what they can.
 static float value_noise(float3 p) {
 	const float3 base = floor(p);
-	const int3 i      = int3(base);
 	const float3 f    = p - base;
 	const float3 w    = f * f * (3.0f - 2.0f * f);
-	const float y0z0  = mix(hash(i).x, hash(i + int3(1, 0, 0)).x, w.x);
-	const float y1z0 =
-		mix(hash(i + int3(0, 1, 0)).x, hash(i + int3(1, 1, 0)).x, w.x);
-	const float y0z1 =
-		mix(hash(i + int3(0, 0, 1)).x, hash(i + int3(1, 0, 1)).x, w.x);
-	const float y1z1 =
-		mix(hash(i + int3(0, 1, 1)).x, hash(i + int3(1, 1, 1)).x, w.x);
+	const uint3 a     = hash_seed(int3(base));
+	const uint3 b     = a + HASH_FACTOR;
+	const float y0z0  = mix(hash_x(a.x, a.y, a.z), hash_x(b.x, a.y, a.z), w.x);
+	const float y1z0  = mix(hash_x(a.x, b.y, a.z), hash_x(b.x, b.y, a.z), w.x);
+	const float y0z1  = mix(hash_x(a.x, a.y, b.z), hash_x(b.x, a.y, b.z), w.x);
+	const float y1z1  = mix(hash_x(a.x, b.y, b.z), hash_x(b.x, b.y, b.z), w.x);
 	return mix(mix(y0z0, y1z0, w.y), mix(y0z1, y1z1, w.y), w.z);
 }
 
@@ -201,35 +210,36 @@ static float disk_temperature(float radius, float inner_radius) {
 }
 
 /**
- * Observed over emitted frequency of the light \p ray brings from the disk:
- * the Doppler shift of the gas, on circular orbits, times the gravitational
- * one. The ray runs backwards in time, hence the sign of the angular momentum.
+ * Observed over emitted frequency of light from the disk: the Doppler shift of
+ * the gas, on circular orbits, times the gravitational one.
+ * \param h_y Angular momentum about the disk's axis of the ray, which runs
+ * backwards in time: hence the sign.
  */
-static float disk_redshift(Photon ray, float radius, float angular_velocity,
+static float disk_redshift(float h_y, float radius, float angular_velocity,
 						   float observer_radius) {
-	const float h_y = cross(ray.position, ray.velocity).y;
 	return sqrt(1.0f - 3.0f / radius) /
 		   ((1.0f + angular_velocity * h_y) *
 			sqrt(1.0f - HORIZON_RADIUS / observer_radius));
 }
 
-/// Light the disk adds where \p ray crosses it, and in w how much it hides of
-/// what lies behind.
-static float4 shade_disk(Photon ray, constant FrameUniforms &frame) {
+/// Light the disk adds where a ray crosses it at \p position, and in w how much
+/// it hides of what lies behind. \p h_y is as for disk_redshift().
+static float4 shade_disk(float3 position, float h_y,
+						 constant FrameUniforms &frame) {
 	const float inner  = frame.disk.x;
 	const float outer  = frame.disk.y;
-	const float radius = length(ray.position);
+	const float radius = length(position);
 	if (radius <= inner || radius >= outer) return float4(0.0f);
 
 	const float angular_velocity = 1.0f / (radius * sqrt(radius));
-	const float angle            = atan2(-ray.position.z, ray.position.x);
+	const float angle            = atan2(-position.z, position.x);
 	const float density =
 		disk_turbulence(radius, angle, angular_velocity, frame.disk.w);
 
 	float shift = 1.0f;
 	if (frame.look.y > 0.5f)
 		shift = disk_redshift(
-			ray, radius, angular_velocity, length(frame.camera_position.xyz));
+			h_y, radius, angular_velocity, length(frame.camera_position.xyz));
 
 	// A black body seen with its frequencies scaled by g is a black body at g
 	// times the temperature, so g^4 times as bright.
@@ -276,43 +286,87 @@ static float3 star_layer(float3 direction, float cells, float probability,
 static float3 sky(float3 direction) {
 	const float from_plane =
 		dot(direction, normalize(float3(0.35f, 0.8f, 0.5f)));
-	const float band   = exp(-14.0f * from_plane * from_plane);
-	const float clouds = fractal_noise(direction * 5.0f + 40.0f);
-	const float3 milky_way =
-		float3(0.85f, 0.75f, 0.7f) * (0.10f * band * clouds * clouds);
+	const float band = exp(-14.0f * from_plane * from_plane);
+	float3 milky_way = float3(0.0f);
+	if (band > 0.01f) { // too dark to see otherwise
+		const float clouds = fractal_noise(direction * 5.0f + 40.0f);
+		milky_way =
+			float3(0.85f, 0.75f, 0.7f) * (0.10f * band * clouds * clouds);
+	}
 	return milky_way + star_layer(direction, 60.0f, 0.08f, 0.0f) +
 		   star_layer(direction, 150.0f, 0.06f + 0.2f * band, 10.0f) * 0.4f;
 }
 
 // ---------------------------------------------------------------------------
 
-static float3 trace(Photon photon, constant FrameUniforms &frame) {
-	const float3 h            = cross(photon.position, photon.velocity);
-	const float h_squared     = dot(h, h);
-	const float escape_radius = max(100.0f, 2.0f * length(photon.position));
+/// Angle, in (0, pi], from \p outward towards \p sideways at which their plane
+/// meets the disk's.
+static float first_disk_crossing(float3 outward, float3 sideways) {
+	if (outward.y == 0.0f) return M_PI_F;
+	return outward.y > 0.0f ? atan2(outward.y, -sideways.y)
+							: atan2(-outward.y, sideways.y);
+}
 
+/// The light an observer at rest at \p position sees along \p direction,
+/// followed backwards in time.
+static float3 trace(float3 position, float3 direction,
+					constant FrameUniforms &frame) {
+	// Axes of the plane the path stays in.
+	const float radius     = length(position);
+	const float3 outward   = position / radius;
+	const float cosine     = dot(direction, outward);
+	const float3 across    = direction - cosine * outward;
+	const float sine       = max(length(across), 1e-6f);
+	const float3 sideways  = across / sine;
+	const float clock_rate = sqrt(1.0f - HORIZON_RADIUS / radius);
+	const float h_y = radius * sine / clock_rate * cross(outward, sideways).y;
+
+	PathPoint point;
+	point.u     = 1.0f / radius;
+	point.slope = -point.u * clock_rate * cosine / sine;
+
+	float angle         = 0.0f; // from outward towards sideways
+	float crossing      = first_disk_crossing(outward, sideways);
 	float3 color        = float3(0.0f);
 	float transmittance = 1.0f;
+	bool escaped        = false;
 	for (int i = 0; i < MAX_STEPS; ++i) {
-		const float radius = length(photon.position);
-		if (radius <= HORIZON_RADIUS) return color;
-		if (radius >= escape_radius &&
-			dot(photon.position, photon.velocity) > 0.0f)
-			return color + transmittance * sky(normalize(photon.velocity));
+		// ANGLE_STEP, or less where that would change u by too much.
+		const float step =
+			MAX_INVERSE_RADIUS_STEP /
+			max(abs(point.slope), MAX_INVERSE_RADIUS_STEP / ANGLE_STEP);
+		const PathPoint next = advance_path(point, step);
 
-		const float dt    = radius * clamp(RELATIVE_STEP_GROWTH * radius,
-										   RELATIVE_STEP,
-										   MAX_RELATIVE_STEP);
-		const Photon next = advance_photon(photon, h_squared, dt);
-		if ((photon.position.y > 0.0f) != (next.position.y > 0.0f)) {
-			const float4 layer =
-				shade_disk(cross_disk_plane(photon, next, dt), frame);
-			color += transmittance * layer.xyz;
-			transmittance *= 1.0f - layer.w;
+		// A step is shorter than the half turn between two crossings.
+		if (crossing <= angle + step) {
+			const float u =
+				StepCubic(point, next, step).at((crossing - angle) / step);
+			if (u > 0.0f) { // otherwise it escapes first
+				const float3 place =
+					(cos(crossing) * outward + sin(crossing) * sideways) / u;
+				const float4 layer = shade_disk(place, h_y, frame);
+				color += transmittance * layer.xyz;
+				transmittance *= 1.0f - layer.w;
+			}
+			crossing += M_PI_F;
 		}
-		photon = next;
+
+		if (next.u <= 0.0f) {
+			escaped = true;
+			angle += StepCubic(point, next, step).root() * step;
+			break;
+		}
+		// Inwards inside the photon sphere: no way back, and no disk there.
+		if (next.u > 1.0f / PHOTON_SPHERE_RADIUS && next.slope > 0.0f) break;
+		point = next;
+		angle += step;
 	}
-	return color; // still circling the photon sphere: as good as captured
+	// Here and not in the loop, so that neighbouring rays do it together. One
+	// still circling the photon sphere is as good as captured.
+	if (escaped)
+		color +=
+			transmittance * sky(cos(angle) * outward + sin(angle) * sideways);
+	return color;
 }
 
 /// Traces a strip of the image, starting at \p first_row.
@@ -330,8 +384,7 @@ kernel void render_black_hole(constant FrameUniforms &frame [[buffer(0)]],
 		normalize(frame.camera_forward.xyz + plane.x * frame.camera_right.xyz +
 				  plane.y * frame.camera_up.xyz);
 
-	const float3 light =
-		trace(launch_photon(frame.camera_position.xyz, direction), frame);
+	const float3 light = trace(frame.camera_position.xyz, direction, frame);
 	output.write(float4(encode_srgb(tone_map(light * frame.look.x)), 1.0f),
 				 pixel);
 }

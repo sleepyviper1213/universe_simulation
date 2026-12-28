@@ -56,12 +56,36 @@ PathTangentRate tangent_rate_at(const Position &position, Area h_squared) {
 	return PathTangentRate(x * (-3.0 * gravitational_radius * h_squared /
 								(r_squared * r_squared * r)));
 }
-} // namespace
 
-double RelativeStep::at(Radius radius) const {
-	return std::clamp(
-		growth * in_gravitational_radii(radius), near_hole, far_away);
+/// A point on a light path in its own plane, in units where G = c = M = 1.
+struct OrbitPoint {
+	double u;     ///< 1/r
+	double slope; ///< Change of u per radian around the hole.
+};
+
+struct OrbitSlope {
+	double u;
+	double slope;
+
+	friend OrbitSlope operator+(const OrbitSlope &a, const OrbitSlope &b) {
+		return {.u = a.u + b.u, .slope = a.slope + b.slope};
+	}
+
+	friend OrbitSlope operator*(const OrbitSlope &rate, double factor) {
+		return {.u = rate.u * factor, .slope = rate.slope * factor};
+	}
+
+	[[nodiscard]] OrbitPoint applied_to(const OrbitPoint &point,
+										double angle) const {
+		return {.u = point.u + u * angle, .slope = point.slope + slope * angle};
+	}
+};
+
+/// (E/h)^2, the same all along a path.
+double orbit_energy_squared(const OrbitPoint &at) {
+	return at.slope * at.slope + at.u * at.u * (1.0 - 2.0 * at.u);
 }
+} // namespace
 
 PhotonState launch_photon(const Position &position,
 						  const Direction &direction) {
@@ -101,11 +125,9 @@ PhotonState advance_photon(const PhotonState &state, PathParameter step) {
 }
 
 PhotonPath trace_photon(PhotonState state, Radius escape_radius,
-						const RelativeStep &relative_step) {
+						double relative_step) {
 	UNIVERSE_SIMULATION_VERIFY(escape_radius > HORIZON_RADIUS);
-	UNIVERSE_SIMULATION_VERIFY(relative_step.near_hole > 0.0);
-	UNIVERSE_SIMULATION_VERIFY(relative_step.far_away >=
-							   relative_step.near_hole);
+	UNIVERSE_SIMULATION_VERIFY(relative_step > 0.0);
 	for (int i = 0; i < MAX_STEPS; ++i) {
 		const Radius radius = radius_of(state.position);
 		if (radius <= HORIZON_RADIUS)
@@ -114,25 +136,37 @@ PhotonPath trace_photon(PhotonState state, Radius escape_radius,
 							  0.0 * gravitational_radius;
 		if (radius >= escape_radius && outwards)
 			return {.fate = PhotonFate::Escaped, .end = state};
-		state =
-			advance_photon(state, Length(relative_step.at(radius) * radius));
+		state = advance_photon(state, Length(relative_step * radius));
 	}
 	return {.fate = PhotonFate::Undecided, .end = state};
 }
 
-double grazing_energy_drift(Radius observer,
-							const RelativeStep &relative_step) {
+double grazing_energy_drift(Radius observer, const OrbitStep &step) {
 	UNIVERSE_SIMULATION_VERIFY(observer > PHOTON_SPHERE_RADIUS);
-	const double angle =
+	UNIVERSE_SIMULATION_VERIFY(step.angle > 0.0 && step.max_change > 0.0);
+	const double looking =
 		1.01 * shadow_angular_radius(observer).numerical_value_in(
 				   mp_units::si::radian);
-	const PhotonState start =
-		launch_photon(position_at(observer, make_direction(0.0, 0.0, 1.0)),
-					  make_direction(std::sin(angle), 0.0, -std::cos(angle)));
-	const PhotonPath path =
-		trace_photon(start, Length(2.0 * observer), relative_step);
+	const double u = 1.0 / in_gravitational_radii(observer);
+	const OrbitPoint start{
+		.u = u,
+		.slope =
+			u * clock_rate_at_rest(observer).numerical_value_in(mp_units::one) /
+			std::tan(looking)};
+
+	OrbitPoint point = start;
+	for (int i = 0; i < MAX_STEPS && point.u > 0.0; ++i) {
+		const double angle =
+			step.max_change /
+			std::max(std::abs(point.slope), step.max_change / step.angle);
+		point = rk4_step(point, angle, [](const OrbitPoint &at) {
+			return OrbitSlope{.u     = at.slope,
+							  .slope = at.u * (3.0 * at.u - 1.0)};
+		});
+	}
 	return std::abs(
-		std::sqrt(energy_squared(path.end) / energy_squared(start)) - 1.0);
+		std::sqrt(orbit_energy_squared(point) / orbit_energy_squared(start)) -
+		1.0);
 }
 
 } // namespace universe_simulation::physics

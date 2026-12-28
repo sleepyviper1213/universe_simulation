@@ -20,8 +20,9 @@
  * an affine one, not the coordinate time, so x' is the tangent of the path and
  * no velocity.
  *
- * render/shaders/black_hole.metal integrates the same equation in single
- * precision. This is the reference it is held to.
+ * render/shaders/black_hole.metal integrates the equation for u instead, in
+ * single precision: fewer numbers, and enough to draw with.
+ * grazing_energy_drift() tells how accurate its steps are.
  */
 namespace universe_simulation::physics {
 
@@ -51,16 +52,11 @@ struct PhotonPath {
 	PhotonState end;
 };
 
-/// Length of an integration step as a fraction of the radius. It may grow with
-/// the radius, for light bends ever less further out.
-struct RelativeStep {
-	double near_hole = 0.01;
-	/// Fraction per GM/c^2 of radius, once that is more than \p near_hole.
-	double growth = 0.0;
-	/// Never more than this.
-	double far_away = near_hole;
-
-	[[nodiscard]] double at(Radius radius) const;
+/// Length of a step of the equation for u = 1/r.
+struct OrbitStep {
+	double angle; ///< Around the hole, in radians.
+	/// Shortens the step where u, in units of c^2/GM, would change by more.
+	double max_change;
 };
 
 /**
@@ -86,18 +82,20 @@ PhotonState advance_photon(const PhotonState &state, PathParameter step);
 /**
  * \brief Follow a photon until it crosses the horizon or, moving outwards,
  * passes \p escape_radius.
- * \pre \p escape_radius is outside the horizon and \p relative_step positive,
- * and no smaller far away than near the hole.
+ * \param relative_step Length of a step as a fraction of the radius.
+ * \pre \p escape_radius is outside the horizon and \p relative_step positive.
  */
 PhotonPath trace_photon(PhotonState state, Radius escape_radius,
-						const RelativeStep &relative_step = {});
+						double relative_step = 0.01);
 
 /**
  * \brief Relative change of the conserved energy over a whole path, for light
  * that just misses the shadow as seen from \p observer: the hardest to follow.
- * \param relative_step As for trace_photon().
- * \pre \p observer is outside the photon sphere.
+ *
+ * Integrates the equation for u, as the renderer does. The energy squared, over
+ * h^2, is then u'^2 + u^2 (1 - 2u).
+ * \pre \p observer is outside the photon sphere and \p step positive.
  */
-double grazing_energy_drift(Radius observer, const RelativeStep &relative_step);
+double grazing_energy_drift(Radius observer, const OrbitStep &step);
 
 } // namespace universe_simulation::physics
