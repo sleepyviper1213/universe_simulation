@@ -8,9 +8,21 @@
 
 namespace universe_simulation::scene {
 namespace {
-/// How much of the time a newly chosen scale should take. The rest is a margin:
-/// without it, the next slow image would change the scale again.
+/// How much of the time an image of the next larger scale may be expected to
+/// take. The rest is a margin.
 constexpr double COMFORTABLE = 0.95;
+/// Rounding must not add or lose a step.
+constexpr double ROUNDING = 1e-9;
+
+double step_above(double scale) {
+	return (std::floor(scale / AutoScale::STEP + ROUNDING) + 1.0) *
+		   AutoScale::STEP;
+}
+
+double step_below(double scale) {
+	return (std::ceil(scale / AutoScale::STEP - ROUNDING) - 1.0) *
+		   AutoScale::STEP;
+}
 } // namespace
 
 void AutoScale::add_image(double nanoseconds_per_pixel) {
@@ -33,30 +45,38 @@ double AutoScale::choose(const Limits &limits, bool still) {
 	return current_;
 }
 
-double AutoScale::fitting(const Limits &limits, double nanoseconds) const {
-	const double per_pixel =
+void AutoScale::adapt(const Limits &limits) {
+	++images_;
+	if (history_.size() < HISTORY) return;
+	const auto time_at = [&](double nanoseconds_per_pixel, double scale) {
+		return nanoseconds_per_pixel * limits.window_pixels * scale * scale;
+	};
+
+	const double average =
 		std::accumulate(history_.begin(), history_.end(), 0.0) /
 		static_cast<double>(history_.size());
-	const double scale =
-		std::sqrt(nanoseconds / (per_pixel * limits.window_pixels));
-	if (scale >= limits.max_scale) return limits.max_scale;
-	// Rounding must not cost a scale that fits exactly.
-	constexpr double ROUNDING = 1e-9;
-	return std::max(MIN, std::floor(scale / STEP + ROUNDING) * STEP);
+	if (time_at(average, moving_) > limits.nanoseconds) {
+		if (moving_ <= MIN) return;
+		const bool failed = climbed_ && images_ <= TRIAL;
+		wait_             = failed ? std::min(2 * wait_, MAX_WAIT) : MIN_WAIT;
+		climbed_          = false;
+		move_to(std::max(step_below(moving_), MIN));
+		return;
+	}
+
+	if (images_ < wait_ || moving_ >= limits.max_scale) return;
+	const double larger = std::min(step_above(moving_), limits.max_scale);
+	// The fastest shows best what the GPU can do when it is busy.
+	const double fastest = std::ranges::min(history_);
+	if (time_at(fastest, larger) > COMFORTABLE * limits.nanoseconds) return;
+	climbed_ = true;
+	move_to(larger);
 }
 
-void AutoScale::adapt(const Limits &limits) {
-	const double comfortable =
-		fitting(limits, COMFORTABLE * limits.nanoseconds);
-	if (fitting(limits, limits.nanoseconds) < moving_) {
-		moving_      = comfortable;
-		calm_images_ = 0;
-	} else if (comfortable <= moving_) {
-		calm_images_ = 0;
-	} else if (++calm_images_ >= CALM_IMAGES) {
-		moving_      = comfortable;
-		calm_images_ = 0;
-	}
+void AutoScale::move_to(double scale) {
+	moving_ = scale;
+	images_ = 0;
+	history_.clear();
 }
 
 } // namespace universe_simulation::scene

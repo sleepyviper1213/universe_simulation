@@ -6,12 +6,12 @@
 namespace universe_simulation::scene {
 
 /**
- * \brief Chooses how large to render, so that an image keeps to its time.
+ * \brief Chooses the render scale: the largest at which an image is ready in
+ * time.
  *
- * Remembers what a pixel cost in the last few images. That does not depend on
- * their size, so it tells what an image would take at any scale. The scale goes
- * down as soon as images take too long, and up only after a run of images that
- * leave enough time, or it would flicker between two.
+ * It moves one step at a time and goes by how the images turn out. What a pixel
+ * costs does not say how large they can be: a GPU with little to do slows down,
+ * so that small images seem dearer than they are.
  */
 class AutoScale {
 public:
@@ -21,9 +21,13 @@ public:
 	/// Until the first image is measured.
 	static constexpr double START = 0.5;
 	/// Images the cost of a pixel is averaged over.
-	static constexpr std::size_t HISTORY = 6;
-	/// Images in a row that must allow a larger scale: half a second of them.
-	static constexpr int CALM_IMAGES = 30;
+	static constexpr std::size_t HISTORY = 10;
+	/// Images at one scale before it tries the next larger one. Twice as many
+	/// each time that did not work out, up to the maximum.
+	static constexpr int MIN_WAIT = 10;
+	static constexpr int MAX_WAIT = 640;
+	/// A drop within so many images of a climb means that it did not work out.
+	static constexpr int TRIAL = 60;
 	/// Frames in a row without a change that make a still picture.
 	static constexpr int STILL_FRAMES = 15;
 
@@ -47,17 +51,17 @@ public:
 	[[nodiscard]] double current() const { return current_; }
 
 private:
-	/// The largest scale whose images should take no longer than \p
-	/// nanoseconds.
-	[[nodiscard]] double fitting(const Limits &limits,
-								 double nanoseconds) const;
 	void adapt(const Limits &limits);
+	void move_to(double scale);
 
-	std::deque<double> history_; ///< Nanoseconds per pixel, oldest first.
-	bool measured_    = false;   ///< Whether there is an image to react to.
-	int calm_images_  = 0;
+	/// Nanoseconds per pixel at this scale, oldest first.
+	std::deque<double> history_;
+	bool measured_    = false; ///< Whether there is an image to react to.
+	int images_       = 0;     ///< At this scale.
+	int wait_         = MIN_WAIT;
+	bool climbed_     = false; ///< To this scale, not dropped.
 	int still_frames_ = 0;
-	double moving_    = START;   ///< For a picture that changes.
+	double moving_    = START; ///< For a picture that changes.
 	double current_   = START;
 };
 
