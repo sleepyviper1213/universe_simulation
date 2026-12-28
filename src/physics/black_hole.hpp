@@ -16,8 +16,10 @@
  */
 namespace universe_simulation::physics {
 
-/// The event horizon.
-inline constexpr Radius HORIZON_RADIUS = 2.0 * gravitational_radius;
+/// 2 GM/c^2, the r_s in formulas. Follows from the mass alone.
+inline constexpr Radius SCHWARZSCHILD_RADIUS = 2.0 * gravitational_radius;
+/// The event horizon. Only without rotation is it at the Schwarzschild radius.
+inline constexpr Radius HORIZON_RADIUS = SCHWARZSCHILD_RADIUS;
 /// Where light can circle the hole, on an unstable orbit.
 inline constexpr Radius PHOTON_SPHERE_RADIUS = 3.0 * gravitational_radius;
 /// The innermost stable circular orbit, where a thin disk ends.

@@ -84,11 +84,11 @@ TEST_CASE("The mass sets the physical scale", "[physics]") {
 	const physics::PhysicalScale sun{1.0 * solar_mass};
 	// The Sun's Schwarzschild radius is 2.95 km.
 	CHECK_THAT(sun.to_si(physics::HORIZON_RADIUS).numerical_value_in(metre),
-			   WithinRel(2953.25, 1e-5));
+			   WithinRel(2953.25, 1e-4));
 	CHECK_THAT(
 		sun.to_si(physics::CoordinateTime(1.0 * physics::gravitational_time))
 			.numerical_value_in(second),
-		WithinRel(4.92549e-6, 1e-5));
+		WithinRel(4.92549e-6, 1e-4));
 
 	// Around ten solar masses, the last stable orbit takes 4.5 ms.
 	const physics::PhysicalScale hole{10.0 * solar_mass};

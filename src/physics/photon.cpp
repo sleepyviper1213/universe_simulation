@@ -87,7 +87,7 @@ double energy_squared(const PhotonState &state) {
 	const auto h        = cross(x, tangent);
 	const Length r      = norm(x);
 	return (dot(tangent, tangent) -
-			2.0 * gravitational_radius * dot(h, h) / (r * r * r))
+			SCHWARZSCHILD_RADIUS * dot(h, h) / (r * r * r))
 		.numerical_value_in(mp_units::one);
 }
 

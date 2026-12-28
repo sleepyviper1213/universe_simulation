@@ -22,7 +22,8 @@
  */
 namespace universe_simulation::physics {
 
-/// GM/c^2, the gravitational radius.
+/// GM/c^2, the gravitational radius: half the Schwarzschild radius. Some texts
+/// use the name for the Schwarzschild radius itself.
 inline constexpr struct gravitational_radius final
 	: mp_units::named_unit<"r_g", mp_units::kind_of<mp_units::isq::length>> {
 } gravitational_radius;

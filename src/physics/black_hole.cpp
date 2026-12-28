@@ -16,16 +16,19 @@ using mp_units::iau::solar_mass;
 using mp_units::si::metre;
 using mp_units::si::radian;
 
-/// GM/c^2 of the Sun. Known far better than G and M are separately.
-constexpr auto RADIUS_PER_MASS =
-	1476.625 * (metre / gravitational_radius / solar_mass);
+/// GM/c^2 in metres, for any mass.
+constexpr Metres gravitational_radius_of(Mass mass) {
+	constexpr auto G = 1.0 * mp_units::iau::constant_of_gravitation;
+	constexpr auto c = 1.0 * mp_units::si::si2019::speed_of_light_in_vacuum;
+	return G * mass / (c * c);
+}
 } // namespace
 
 ClockRate clock_rate_at_rest(Radius radius) {
 	UNIVERSE_SIMULATION_VERIFY(radius >= HORIZON_RADIUS,
 							   "nothing rests inside the horizon");
 	const double ratio =
-		(HORIZON_RADIUS / radius).numerical_value_in(mp_units::one);
+		(SCHWARZSCHILD_RADIUS / radius).numerical_value_in(mp_units::one);
 	return std::sqrt(1.0 - ratio);
 }
 
@@ -56,7 +59,8 @@ AngularRadius shadow_angular_radius(Radius radius) {
 }
 
 PhysicalScale::PhysicalScale(Mass mass)
-	: length_scale_(RADIUS_PER_MASS * mass) {
+	: length_scale_(gravitational_radius_of(mass) /
+					(1.0 * gravitational_radius)) {
 	UNIVERSE_SIMULATION_VERIFY(mass > 0.0 * solar_mass);
 }
 

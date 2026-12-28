@@ -61,7 +61,7 @@ struct Slope {
 
 /// From the conserved energy: E = (1 - 2 GM/(c^2 r)) dt/dtau.
 FarAwayRate far_away_rate(Radius r, double energy) {
-	return energy / (1.0 - (HORIZON_RADIUS / r).numerical_value_in(one));
+	return energy / (1.0 - (SCHWARZSCHILD_RADIUS / r).numerical_value_in(one));
 }
 
 /// Of a body with the conserved \p energy.
