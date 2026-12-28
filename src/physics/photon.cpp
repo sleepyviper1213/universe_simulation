@@ -19,11 +19,11 @@ constexpr int MAX_STEPS = 100'000;
 /// How far from 1 the length of a direction may be: well above rounding.
 constexpr double LENGTH_TOLERANCE = 1e-6;
 
-using Area = mp_units::quantity<mp_units::square(gravitational_radius)>;
+using Area = mp_units::quantity<mp_units::square(geometric_length)>;
 /// Change of the tangent per unit of the path parameter: how the path bends.
 /// Only for a parameter that measures arc length would it be the curvature.
 using PathTangentRate = mp_units::quantity<
-	PathTangent::reference / path_parameter[gravitational_radius], Vec3>;
+	PathTangent::reference / path_parameter[geometric_length], Vec3>;
 static_assert(mp_units::QuantityOf<PathTangentRate,
 								   mp_units::inverse(mp_units::isq::length)>);
 
@@ -53,7 +53,7 @@ PathTangentRate tangent_rate_at(const Position &position, Area h_squared) {
 	const auto x         = position - hole_centre;
 	const Length r       = norm(x);
 	const Area r_squared = r * r;
-	return PathTangentRate(x * (-3.0 * gravitational_radius * h_squared /
+	return PathTangentRate(x * (-3.0 * geometric_length * h_squared /
 								(r_squared * r_squared * r)));
 }
 
@@ -133,7 +133,7 @@ PhotonPath trace_photon(PhotonState state, Radius escape_radius,
 		if (radius <= HORIZON_RADIUS)
 			return {.fate = PhotonFate::Captured, .end = state};
 		const bool outwards = dot(state.position - hole_centre, state.tangent) >
-							  0.0 * gravitational_radius;
+							  0.0 * geometric_length;
 		if (radius >= escape_radius && outwards)
 			return {.fate = PhotonFate::Escaped, .end = state};
 		state = advance_photon(state, Length(relative_step * radius));

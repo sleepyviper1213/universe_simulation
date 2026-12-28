@@ -17,7 +17,7 @@ using mp_units::iau::solar_mass;
 using mp_units::si::metre;
 using mp_units::si::radian;
 using mp_units::si::second;
-using physics::gravitational_radius;
+using physics::geometric_length;
 
 // The hole's own units do not turn into SI ones without a mass.
 static_assert(!std::convertible_to<physics::Length, physics::Metres>);
@@ -27,8 +27,8 @@ static_assert(!std::convertible_to<physics::Length, physics::CoordinateTime>);
 static_assert(!std::convertible_to<double, physics::Length>);
 // Light covers one of the hole's lengths in one of its times.
 static_assert((1.0 * mp_units::si::si2019::speed_of_light_in_vacuum)
-				  .numerical_value_in(gravitational_radius /
-									  physics::gravitational_time) == 1.0);
+				  .numerical_value_in(geometric_length /
+									  physics::geometric_time) == 1.0);
 // Quantities that share a unit but not a meaning do not mix.
 static_assert(!std::convertible_to<physics::ImpactParameter, physics::Radius>);
 static_assert(!std::convertible_to<physics::Radius, physics::PathParameter>);
@@ -56,10 +56,10 @@ static_assert(!std::convertible_to<physics::ClockRate, physics::FarAwayRate>);
 
 TEST_CASE("A clock at rest slows towards the horizon", "[physics]") {
 	CHECK(physics::clock_rate_at_rest(physics::HORIZON_RADIUS) == 0.0);
-	CHECK_THAT(physics::clock_rate_at_rest(8.0 / 3.0 * gravitational_radius)
+	CHECK_THAT(physics::clock_rate_at_rest(8.0 / 3.0 * geometric_length)
 				   .numerical_value_in(mp_units::one),
 			   WithinRel(0.5, 1e-12));
-	CHECK_THAT(physics::clock_rate_at_rest(1e12 * gravitational_radius)
+	CHECK_THAT(physics::clock_rate_at_rest(1e12 * geometric_length)
 				   .numerical_value_in(mp_units::one),
 			   WithinRel(1.0, 1e-11));
 }
@@ -69,10 +69,10 @@ TEST_CASE("The shadow fills half the sky at the photon sphere", "[physics]") {
 	CHECK_THAT(physics::shadow_angular_radius(physics::PHOTON_SPHERE_RADIUS)
 				   .numerical_value_in(radian),
 			   WithinRel(pi / 2.0, 1e-7));
-	CHECK(physics::shadow_angular_radius(2.5 * gravitational_radius) >
+	CHECK(physics::shadow_angular_radius(2.5 * geometric_length) >
 		  pi / 2.0 * radian);
 	// Far away it is the critical impact parameter over the distance.
-	CHECK_THAT(physics::shadow_angular_radius(1e6 * gravitational_radius)
+	CHECK_THAT(physics::shadow_angular_radius(1e6 * geometric_length)
 				   .numerical_value_in(radian),
 			   WithinRel(physics::in_gravitational_radii(
 							 physics::CRITICAL_IMPACT_PARAMETER) /
@@ -85,10 +85,9 @@ TEST_CASE("The mass sets the physical scale", "[physics]") {
 	// The Sun's Schwarzschild radius is 2.95 km.
 	CHECK_THAT(sun.to_si(physics::HORIZON_RADIUS).numerical_value_in(metre),
 			   WithinRel(2953.25, 1e-4));
-	CHECK_THAT(
-		sun.to_si(physics::CoordinateTime(1.0 * physics::gravitational_time))
-			.numerical_value_in(second),
-		WithinRel(4.92549e-6, 1e-4));
+	CHECK_THAT(sun.to_si(physics::CoordinateTime(1.0 * physics::geometric_time))
+				   .numerical_value_in(second),
+			   WithinRel(4.92549e-6, 1e-4));
 
 	// Around ten solar masses, the last stable orbit takes 4.5 ms.
 	const physics::PhysicalScale hole{10.0 * solar_mass};

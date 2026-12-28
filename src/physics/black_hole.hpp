@@ -16,17 +16,20 @@
  */
 namespace universe_simulation::physics {
 
+/// GM/c^2, the r_g in formulas: 1 by the choice of units. Some texts use the
+/// name for the Schwarzschild radius.
+inline constexpr Radius GRAVITATIONAL_RADIUS = 1.0 * geometric_length;
 /// 2 GM/c^2, the r_s in formulas. Follows from the mass alone.
-inline constexpr Radius SCHWARZSCHILD_RADIUS = 2.0 * gravitational_radius;
+inline constexpr Radius SCHWARZSCHILD_RADIUS = 2.0 * GRAVITATIONAL_RADIUS;
 /// The event horizon. Only without rotation is it at the Schwarzschild radius.
 inline constexpr Radius HORIZON_RADIUS = SCHWARZSCHILD_RADIUS;
 /// Where light can circle the hole, on an unstable orbit.
-inline constexpr Radius PHOTON_SPHERE_RADIUS = 3.0 * gravitational_radius;
+inline constexpr Radius PHOTON_SPHERE_RADIUS = 3.0 * GRAVITATIONAL_RADIUS;
 /// The innermost stable circular orbit, where a thin disk ends.
-inline constexpr Radius ISCO_RADIUS = 6.0 * gravitational_radius;
+inline constexpr Radius ISCO_RADIUS = 6.0 * GRAVITATIONAL_RADIUS;
 /// Light aimed closer than this to the centre, from far away, is captured.
 inline constexpr ImpactParameter CRITICAL_IMPACT_PARAMETER =
-	3.0 * std::numbers::sqrt3 * gravitational_radius;
+	3.0 * std::numbers::sqrt3 * geometric_length;
 
 /**
  * \brief How fast a clock at rest at \p radius runs against one far away:
@@ -76,8 +79,7 @@ public:
 
 private:
 	/// Scales times too: both units hang together through c.
-	mp_units::quantity<mp_units::si::metre / gravitational_radius>
-		length_scale_;
+	mp_units::quantity<mp_units::si::metre / geometric_length> length_scale_;
 };
 
 } // namespace universe_simulation::physics

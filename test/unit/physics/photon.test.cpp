@@ -17,7 +17,7 @@ using Catch::Matchers::WithinAbs;
 using Catch::Matchers::WithinRel;
 namespace physics = universe_simulation::physics;
 using mp_units::si::radian;
-using physics::gravitational_radius;
+using physics::geometric_length;
 using physics::Length;
 using physics::PhotonFate;
 using physics::Vec3;
@@ -43,13 +43,13 @@ TEST_CASE("Light aimed inside the shadow is captured, outside it escapes",
 		  "[photon]") {
 	const double r = GENERATE(2.5, 4.0, 10.0, 100.0);
 	CAPTURE(r);
-	const physics::Radius radius = r * gravitational_radius;
+	const physics::Radius radius = r * geometric_length;
 	const physics::Angle edge    = physics::shadow_angular_radius(radius);
 	CHECK(physics::trace_photon(look(radius, edge - 1e-4 * radian),
-								200.0 * gravitational_radius)
+								200.0 * geometric_length)
 			  .fate == PhotonFate::Captured);
 	CHECK(physics::trace_photon(look(radius, edge + 1e-4 * radian),
-								200.0 * gravitational_radius)
+								200.0 * geometric_length)
 			  .fate == PhotonFate::Escaped);
 }
 
@@ -59,10 +59,10 @@ TEST_CASE("Weak deflection matches the post-Newtonian series", "[photon]") {
 	CAPTURE(impact);
 	const double far = 1e4 * impact;
 	const auto path  = physics::trace_photon(
-		{.position = physics::hole_centre +
-					 Vec3(-far, impact, 0.0) * gravitational_radius,
-		 .tangent  = Vec3(1.0, 0.0, 0.0) * mp_units::one},
-		far * gravitational_radius);
+		{.position =
+			 physics::hole_centre + Vec3(-far, impact, 0.0) * geometric_length,
+		 .tangent = Vec3(1.0, 0.0, 0.0) * mp_units::one},
+		far * geometric_length);
 	REQUIRE(path.fate == PhotonFate::Escaped);
 
 	const Vec3 out = path.end.tangent.numerical_value_in(mp_units::one);
@@ -84,7 +84,7 @@ TEST_CASE("The photon sphere is a circular orbit", "[photon]") {
 	for (int i = 0; i < STEPS; ++i)
 		state = physics::advance_photon(state, step);
 	CHECK_THAT(norm(state.position - start.position)
-				   .numerical_value_in(gravitational_radius),
+				   .numerical_value_in(geometric_length),
 			   WithinAbs(0.0, 1e-6));
 }
 
@@ -92,14 +92,14 @@ TEST_CASE("Light keeps its energy along the way", "[photon]") {
 	const double r     = GENERATE(2.5, 6.0, 40.0);
 	const double angle = GENERATE(0.0, 0.4, 1.5, 3.0);
 	CAPTURE(r, angle);
-	const auto start = look(r * gravitational_radius, angle * radian);
+	const auto start = look(r * geometric_length, angle * radian);
 	CHECK_THAT(physics::energy_squared(start), WithinAbs(1.0, 1e-12));
 }
 
 TEST_CASE("The energy drift shrinks with the step", "[photon]") {
 	const double r = GENERATE(4.0, 40.0, 200.0);
 	CAPTURE(r);
-	const physics::Radius observer = r * gravitational_radius;
+	const physics::Radius observer = r * geometric_length;
 	const double coarse            = physics::grazing_energy_drift(
 		observer, {.angle = 0.2, .max_change = 0.05});
 	const double fine = physics::grazing_energy_drift(

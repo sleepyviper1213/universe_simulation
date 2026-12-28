@@ -40,7 +40,7 @@ AngularVelocity orbital_angular_velocity(Radius radius) {
 	UNIVERSE_SIMULATION_VERIFY(radius > PHOTON_SPHERE_RADIUS,
 							   "no circular orbits this close in");
 	const double r = in_gravitational_radii(radius);
-	return 1.0 / (r * std::sqrt(r)) * (radian / gravitational_time);
+	return 1.0 / (r * std::sqrt(r)) * (radian / geometric_time);
 }
 
 CoordinateTime orbital_period(Radius radius) {
@@ -59,8 +59,7 @@ AngularRadius shadow_angular_radius(Radius radius) {
 }
 
 PhysicalScale::PhysicalScale(Mass mass)
-	: length_scale_(gravitational_radius_of(mass) /
-					(1.0 * gravitational_radius)) {
+	: length_scale_(gravitational_radius_of(mass) / GRAVITATIONAL_RADIUS) {
 	UNIVERSE_SIMULATION_VERIFY(mass > 0.0 * solar_mass);
 }
 

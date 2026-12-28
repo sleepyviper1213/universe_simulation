@@ -72,7 +72,8 @@ class Simulation : public QObject {
 				   NOTIFY settings_changed)
 	Q_PROPERTY(bool relativisticShift READ relativistic_shift WRITE
 				   set_relativistic_shift NOTIFY settings_changed)
-	Q_PROPERTY(bool paused READ paused WRITE set_paused NOTIFY settings_changed)
+	Q_PROPERTY(
+		bool paused READ is_paused WRITE set_paused NOTIFY settings_changed)
 	/// Recomputed a few times a second.
 	Q_PROPERTY(universe_simulation::app::Figures figures READ figures NOTIFY
 				   figures_changed)
@@ -113,7 +114,7 @@ public:
 	void set_render_scale(double scale);
 	[[nodiscard]] bool relativistic_shift() const;
 	void set_relativistic_shift(bool on);
-	[[nodiscard]] bool paused() const;
+	[[nodiscard]] bool is_paused() const;
 	void set_paused(bool paused);
 
 	[[nodiscard]] const Figures &figures() const { return figures_; }

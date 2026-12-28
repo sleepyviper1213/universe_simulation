@@ -85,7 +85,7 @@ inline constexpr struct hole_centre final
 /// A place. Places cannot be added or scaled. Their difference is a
 /// displacement, and so is position - hole_centre.
 using Position =
-	mp_units::quantity_point<mp_units::isq::displacement[gravitational_radius],
+	mp_units::quantity_point<mp_units::isq::displacement[geometric_length],
 							 hole_centre, Vec3>;
 
 /// Which way something points: a vector of length 1, without a unit.
@@ -145,8 +145,7 @@ normalize(const mp_units::quantity<Reference, Vec3> &v) {
 [[nodiscard]] inline Position position_at(Radius radius,
 										  const Direction &direction) {
 	return hole_centre + direction.numerical_value_in(mp_units::one) *
-							 in_gravitational_radii(radius) *
-							 gravitational_radius;
+							 in_gravitational_radii(radius) * geometric_length;
 }
 
 } // namespace universe_simulation::physics

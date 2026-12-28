@@ -29,8 +29,8 @@ namespace universe_simulation::physics {
 /// Change of position per unit of the path parameter. That is a length, not a
 /// time, so this is a bare number and no velocity.
 using PathTangent =
-	mp_units::quantity<mp_units::isq::displacement[gravitational_radius] /
-						   path_parameter[gravitational_radius],
+	mp_units::quantity<mp_units::isq::displacement[geometric_length] /
+						   path_parameter[geometric_length],
 					   Vec3>;
 static_assert(mp_units::QuantityOf<PathTangent, mp_units::dimensionless>);
 

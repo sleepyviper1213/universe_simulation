@@ -28,8 +28,9 @@ namespace universe_simulation::physics {
 /// own time. Unlike dx/dt this can exceed c.
 QUANTITY_SPEC(proper_velocity, mp_units::isq::velocity,
 			  mp_units::isq::displacement / proper_time);
-using ProperVelocity = mp_units::quantity<
-	proper_velocity[gravitational_radius / gravitational_time], Vec3>;
+using ProperVelocity =
+	mp_units::quantity<proper_velocity[geometric_length / geometric_time],
+					   Vec3>;
 
 struct BodyState {
 	Position position;
@@ -84,9 +85,9 @@ enum class BodyFate : std::uint8_t {
 struct BodyPath {
 	BodyFate fate = BodyFate::Undecided;
 	BodyState end;
-	ProperTime elapsed = 0.0 * gravitational_time; ///< On the body's clock.
+	ProperTime elapsed = 0.0 * geometric_time; ///< On the body's clock.
 	/// Meanwhile far away; infinite for a captured body.
-	CoordinateTime elapsed_far_away = 0.0 * gravitational_time;
+	CoordinateTime elapsed_far_away = 0.0 * geometric_time;
 };
 
 /// Follow a body for \p duration of its own time, or into the hole.

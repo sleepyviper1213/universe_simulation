@@ -31,14 +31,14 @@ FrameUniforms make_frame_uniforms(const scene::Scene &scene) {
 		(settings.field_of_view / 2.0).numerical_value_in(mp_units::si::radian);
 	// Reduced here, in double precision, while the time can still be large.
 	const double phase =
-		std::fmod(scene.time.numerical_value_in(physics::gravitational_time) /
+		std::fmod(scene.time.numerical_value_in(physics::geometric_time) /
 					  double{TURBULENCE_PERIOD},
 				  double{TURBULENCE_CYCLES});
 
 	return {
 		.camera_position =
 			pack((camera.position - physics::hole_centre)
-					 .numerical_value_in(physics::gravitational_radius),
+					 .numerical_value_in(physics::geometric_length),
 				 std::tan(half_field)),
 		.camera_right   = pack(camera.right),
 		.camera_up      = pack(camera.up),

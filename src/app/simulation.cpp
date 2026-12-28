@@ -11,6 +11,7 @@
 
 #include <mp-units/systems/iau.h>
 #include <mp-units/systems/si.h>
+#include <mp-units/systems/si/unit_symbols.h>
 #include <spdlog/spdlog.h>
 
 #include <QString>
@@ -20,31 +21,21 @@
 
 namespace universe_simulation::app {
 namespace {
-using mp_units::iau::astronomical_unit;
-using mp_units::iau::solar_mass;
-using mp_units::si::day;
-using mp_units::si::degree;
-using mp_units::si::hour;
-using mp_units::si::kelvin;
-using mp_units::si::kilo;
-using mp_units::si::metre;
-using mp_units::si::milli;
-using mp_units::si::nano;
-using mp_units::si::radian;
-using mp_units::si::second;
-using physics::gravitational_radius;
-using physics::gravitational_time;
+using namespace mp_units::si::unit_symbols;
+using mp_units::iau::unit_symbols::au;
+using mp_units::iau::unit_symbols::M_SUN;
+using physics::geometric_length;
+using physics::geometric_time;
 
 constexpr std::chrono::milliseconds REFRESH_INTERVAL{250};
 constexpr std::chrono::milliseconds LOG_INTERVAL{1000};
-constexpr scene::Yaw YAW_PER_POINT     = 0.005 * radian;
-constexpr scene::Pitch PITCH_PER_POINT = 0.005 * radian;
+constexpr scene::Yaw YAW_PER_POINT     = 0.005 * rad;
+constexpr scene::Pitch PITCH_PER_POINT = 0.005 * rad;
 /// Longest step of the clock, so that it does not jump after a stall.
-constexpr physics::WallTime MAX_FRAME_TIME = 0.1 * second;
+constexpr physics::WallTime MAX_FRAME_TIME = 0.1 * s;
 
 /// Mean density of the Sun.
-constexpr physics::Density STAR_DENSITY =
-	1410.0 * (mp_units::si::kilogram / mp_units::cubic(metre));
+constexpr physics::Density STAR_DENSITY = 1410.0 * (kg / m3);
 
 /// At least four significant digits, and never an exponent.
 QString format_number(double value) {
@@ -53,25 +44,23 @@ QString format_number(double value) {
 }
 
 QString format_length(physics::Metres length) {
-	if (length < 0.1 * astronomical_unit)
-		return format_number(length.numerical_value_in(kilo<metre>)) +
+	if (length < 0.1 * au)
+		return format_number(length.numerical_value_in(km)) +
 			   QStringLiteral(" km");
-	return format_number(length.numerical_value_in(astronomical_unit)) +
-		   QStringLiteral(" au");
+	return format_number(length.numerical_value_in(au)) + QStringLiteral(" au");
 }
 
 QString format_duration(physics::Seconds time) {
-	if (time < 1.0 * second)
+	if (time < 1.0 * s)
 		return QStringLiteral("%1 ms").arg(
-			time.numerical_value_in(milli<second>), 0, 'g', 3);
-	if (time < 2.0 * hour)
+			time.numerical_value_in(ms), 0, 'g', 3);
+	if (time < 2.0 * h)
 		return QStringLiteral("%1 s").arg(
-			time.numerical_value_in(second), 0, 'f', 1);
-	if (time < 2.0 * day)
+			time.numerical_value_in(s), 0, 'f', 1);
+	if (time < 2.0 * d)
 		return QStringLiteral("%1 h").arg(
-			time.numerical_value_in(hour), 0, 'f', 1);
-	return QStringLiteral("%1 days").arg(
-		time.numerical_value_in(day), 0, 'f', 1);
+			time.numerical_value_in(h), 0, 'f', 1);
+	return QStringLiteral("%1 days").arg(time.numerical_value_in(d), 0, 'f', 1);
 }
 } // namespace
 
@@ -93,7 +82,7 @@ void Simulation::begin_frame(int new_images) {
 			? static_cast<double>(since_last_frame_.nsecsElapsed())
 			: 0.0;
 	since_last_frame_.start();
-	const physics::WallTime elapsed = nanoseconds * nano<second>;
+	const physics::WallTime elapsed = nanoseconds * ns;
 	scene_.advance(std::min(elapsed, MAX_FRAME_TIME));
 	images_ += new_images;
 	images_to_log_ += new_images;
@@ -111,7 +100,7 @@ void Simulation::log_frame_rate() {
 			rate,
 			render_scale(),
 			physics::in_gravitational_radii(scene_.camera.distance()),
-			paused() ? ", paused" : "");
+			is_paused() ? ", paused" : "");
 	logged_still_  = images_to_log_ == 0;
 	images_to_log_ = 0;
 	since_log_.start();
@@ -129,21 +118,21 @@ void Simulation::log_changes() {
 			spdlog::info("{}: {:g} -> {:g}", name, before, after);
 	};
 	log("mass (solar masses)",
-		logged_.mass.numerical_value_in(solar_mass),
-		now.mass.numerical_value_in(solar_mass));
+		logged_.mass.numerical_value_in(M_SUN),
+		now.mass.numerical_value_in(M_SUN));
 	log("disk radius (GM/c²)",
 		physics::in_gravitational_radii(logged_.disk_outer_radius),
 		physics::in_gravitational_radii(now.disk_outer_radius));
 	log("disk colour (K)",
-		logged_.disk_temperature.numerical_value_in(kelvin),
-		now.disk_temperature.numerical_value_in(kelvin));
+		logged_.disk_temperature.numerical_value_in(K),
+		now.disk_temperature.numerical_value_in(K));
 	log("time rate (GM/c³ per s)",
-		logged_.time_rate.numerical_value_in(gravitational_time / second),
-		now.time_rate.numerical_value_in(gravitational_time / second));
+		logged_.time_rate.numerical_value_in(geometric_time / s),
+		now.time_rate.numerical_value_in(geometric_time / s));
 	log("exposure", logged_.exposure, now.exposure);
 	log("field of view (°)",
-		logged_.field_of_view.numerical_value_in(degree),
-		now.field_of_view.numerical_value_in(degree));
+		logged_.field_of_view.numerical_value_in(deg),
+		now.field_of_view.numerical_value_in(deg));
 	log("render scale", logged_.render_scale, now.render_scale);
 	if (logged_.relativistic_shift != now.relativistic_shift)
 		spdlog::info("doppler and redshift {}",
@@ -167,12 +156,12 @@ void Simulation::reset() {
 }
 
 double Simulation::mass() const {
-	return scene_.settings.mass.numerical_value_in(solar_mass);
+	return scene_.settings.mass.numerical_value_in(M_SUN);
 }
 
 void Simulation::set_mass(double solar_masses) {
 	UNIVERSE_SIMULATION_VERIFY(solar_masses > 0.0);
-	assign(scene_.settings.mass, physics::Mass{solar_masses, solar_mass});
+	assign(scene_.settings.mass, physics::Mass{solar_masses, M_SUN});
 }
 
 double Simulation::disk_radius() const {
@@ -184,39 +173,36 @@ void Simulation::set_disk_radius(double gravitational_radii) {
 		gravitational_radii >
 		physics::in_gravitational_radii(scene::DISK_INNER_RADIUS));
 	assign(scene_.settings.disk_outer_radius,
-		   physics::Radius{gravitational_radii, gravitational_radius});
+		   physics::Radius{gravitational_radii, geometric_length});
 }
 
 double Simulation::disk_temperature() const {
-	return scene_.settings.disk_temperature.numerical_value_in(kelvin);
+	return scene_.settings.disk_temperature.numerical_value_in(K);
 }
 
 void Simulation::set_disk_temperature(double value) {
 	UNIVERSE_SIMULATION_VERIFY(value > 0.0);
-	assign(scene_.settings.disk_temperature,
-		   physics::Temperature{value, kelvin});
+	assign(scene_.settings.disk_temperature, physics::Temperature{value, K});
 }
 
 double Simulation::time_rate() const {
-	return scene_.settings.time_rate.numerical_value_in(gravitational_time /
-														second);
+	return scene_.settings.time_rate.numerical_value_in(geometric_time / s);
 }
 
 void Simulation::set_time_rate(double gravitational_times_per_second) {
 	UNIVERSE_SIMULATION_VERIFY(gravitational_times_per_second >= 0.0);
 	assign(scene_.settings.time_rate,
-		   scene::TimeRate{gravitational_times_per_second,
-						   gravitational_time / second});
+		   scene::TimeRate{gravitational_times_per_second, geometric_time / s});
 }
 
 double Simulation::field_of_view() const {
-	return scene_.settings.field_of_view.numerical_value_in(degree);
+	return scene_.settings.field_of_view.numerical_value_in(deg);
 }
 
 void Simulation::set_field_of_view(double degrees) {
 	UNIVERSE_SIMULATION_VERIFY(degrees > 0.0 && degrees < 180.0);
 	assign(scene_.settings.field_of_view,
-		   mp_units::quantity<degree>{degrees, degree});
+		   mp_units::quantity<deg>{degrees, deg});
 }
 
 double Simulation::exposure() const { return scene_.settings.exposure; }
@@ -241,7 +227,7 @@ void Simulation::set_relativistic_shift(bool on) {
 	assign(scene_.settings.relativistic_shift, on);
 }
 
-bool Simulation::paused() const { return scene_.settings.paused; }
+bool Simulation::is_paused() const { return scene_.settings.paused; }
 
 void Simulation::set_paused(bool paused) {
 	assign(scene_.settings.paused, paused);
@@ -291,7 +277,7 @@ void Simulation::refresh_figures() {
 		'e',
 		1);
 	figures_.shadow_diameter =
-		tr("%1°").arg(shadow_diameter.numerical_value_in(degree), 0, 'f', 2);
+		tr("%1°").arg(shadow_diameter.numerical_value_in(deg), 0, 'f', 2);
 	figures_.frame_rate = tr("%1 fps").arg(rate, 0, 'f', 0);
 	emit figures_changed();
 }

@@ -17,7 +17,7 @@ using Catch::Matchers::WithinAbs;
 using mp_units::one;
 using mp_units::si::radian;
 using universe_simulation::physics::Direction;
-using universe_simulation::physics::gravitational_radius;
+using universe_simulation::physics::geometric_length;
 using universe_simulation::physics::hole_centre;
 using universe_simulation::physics::make_direction;
 using universe_simulation::physics::Vec3;
@@ -65,7 +65,7 @@ TEST_CASE("The camera frame stays orthonormal and level", "[camera]") {
 	CHECK_THAT(value(right).y(), WithinAbs(0.0, 1e-10));
 	// It looks at the centre.
 	CHECK_THAT(norm(cross(position - hole_centre, forward))
-				   .numerical_value_in(gravitational_radius),
+				   .numerical_value_in(geometric_length),
 			   WithinAbs(0.0, 1e-10));
 }
 
@@ -90,8 +90,7 @@ TEST_CASE("Yaw moves the camera to its own right, even upside down",
 	const auto before = camera.frame();
 	camera.orbit(0.01 * radian, 0.0 * radian);
 	const auto moved = camera.frame().position - before.position;
-	CHECK(dot(moved, before.right).numerical_value_in(gravitational_radius) >
-		  0.0);
+	CHECK(dot(moved, before.right).numerical_value_in(geometric_length) > 0.0);
 }
 
 TEST_CASE("Zooming stops at the distance limits", "[camera]") {

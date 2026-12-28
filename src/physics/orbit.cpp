@@ -24,16 +24,16 @@ constexpr int MAX_STEPS = 1'000'000;
 
 /// When a body crosses the horizon, on a clock far away.
 constexpr CoordinateTime NEVER =
-	std::numeric_limits<double>::infinity() * gravitational_time;
+	std::numeric_limits<double>::infinity() * geometric_time;
 
 /// What makes GM/c^2 the gravitational radius.
-constexpr auto GM =
-	1.0 * (gravitational_radius * square(speed_of_light_in_vacuum));
+constexpr auto GM = 1.0 * (geometric_length * square(speed_of_light_in_vacuum));
 
 /// Change of the velocity per proper time. Not what relativity calls proper
 /// acceleration: that is what a body feels, which in free fall is nothing.
-using OrbitAcceleration = mp_units::quantity<
-	ProperVelocity::reference / proper_time[gravitational_time], Vec3>;
+using OrbitAcceleration =
+	mp_units::quantity<ProperVelocity::reference / proper_time[geometric_time],
+					   Vec3>;
 
 struct Slope {
 	ProperVelocity velocity;
@@ -100,7 +100,7 @@ BodyState at_turning_point(Radius radius, double angular_momentum) {
 	const double r = in_gravitational_radii(radius);
 	return {.position = position_at(radius, make_direction(1.0, 0.0, 0.0)),
 			.velocity = Vec3(0.0, 0.0, -angular_momentum / r) *
-						(gravitational_radius / gravitational_time)};
+						(geometric_length / geometric_time)};
 }
 } // namespace
 
@@ -156,7 +156,7 @@ BodyStep advance_body(const BodyState &state, ProperTime step,
 	const double energy = specific_energy(state);
 	UNIVERSE_SIMULATION_VERIFY(radius_of(state.position) > HORIZON_RADIUS);
 	UNIVERSE_SIMULATION_VERIFY(std::isfinite(energy));
-	UNIVERSE_SIMULATION_VERIFY(step > 0.0 * gravitational_time);
+	UNIVERSE_SIMULATION_VERIFY(step > 0.0 * geometric_time);
 	UNIVERSE_SIMULATION_VERIFY(tolerance > 0.0);
 	const auto slope = [energy](const BodyState &at) {
 		return slope_at(at, energy);
@@ -183,22 +183,22 @@ BodyStep advance_body(const BodyState &state, ProperTime step,
 						outside ? mean.far_away_rate * dt : NEVER,
 					.next = next};
 		dt = next;
-		UNIVERSE_SIMULATION_VERIFY(dt > 0.0 * gravitational_time,
+		UNIVERSE_SIMULATION_VERIFY(dt > 0.0 * geometric_time,
 								   "no step is short enough");
 	}
 }
 
 BodyPath follow_body(BodyState state, ProperTime duration, double tolerance) {
-	UNIVERSE_SIMULATION_VERIFY(duration >= 0.0 * gravitational_time);
+	UNIVERSE_SIMULATION_VERIFY(duration >= 0.0 * geometric_time);
 	BodyPath path{.end = state};
-	ProperTime step = 1.0 * gravitational_time;
+	ProperTime step = 1.0 * geometric_time;
 	for (int i = 0; i < MAX_STEPS; ++i) {
 		if (radius_of(path.end.position) <= HORIZON_RADIUS) {
 			path.fate = BodyFate::Captured;
 			return path;
 		}
 		const ProperTime left = duration - path.elapsed;
-		if (left <= 0.0 * gravitational_time) {
+		if (left <= 0.0 * geometric_time) {
 			path.fate = BodyFate::Falling;
 			return path;
 		}

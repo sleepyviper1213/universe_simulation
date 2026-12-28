@@ -31,9 +31,9 @@ struct CameraFrame {
 class OrbitCamera {
 public:
 	static constexpr physics::Radius MIN_DISTANCE =
-		4.0 * physics::gravitational_radius;
+		4.0 * physics::geometric_length;
 	static constexpr physics::Radius MAX_DISTANCE =
-		200.0 * physics::gravitational_radius;
+		200.0 * physics::geometric_length;
 
 	/// Move to the camera's right by \p yaw and up by \p pitch. Can go over
 	/// the poles, upside down; the horizon stays level.
@@ -52,7 +52,7 @@ private:
 	/// Starts slightly above the disk.
 	Eigen::Quaterniond orientation_{
 		Eigen::AngleAxisd(-0.14, Eigen::Vector3d::UnitX())};
-	physics::Radius distance_ = 40.0 * physics::gravitational_radius;
+	physics::Radius distance_ = 40.0 * physics::geometric_length;
 };
 
 } // namespace universe_simulation::scene

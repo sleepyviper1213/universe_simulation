@@ -9,15 +9,14 @@
 
 using Catch::Matchers::WithinRel;
 using mp_units::si::second;
-using universe_simulation::physics::gravitational_time;
+using universe_simulation::physics::geometric_time;
 using universe_simulation::scene::Scene;
 
 TEST_CASE("The camera's clock falls behind the one far away", "[scene]") {
 	Scene scene;
 	scene.advance(2.0 * second);
-	const double far = scene.time.numerical_value_in(gravitational_time);
-	const double near =
-		scene.camera_time.numerical_value_in(gravitational_time);
+	const double far  = scene.time.numerical_value_in(geometric_time);
+	const double near = scene.camera_time.numerical_value_in(geometric_time);
 	CHECK_THAT(far, WithinRel(30.0, 1e-12));
 	CHECK_THAT(near / far,
 			   WithinRel(universe_simulation::physics::clock_rate_at_rest(
@@ -29,7 +28,7 @@ TEST_CASE("The camera's clock falls behind the one far away", "[scene]") {
 	scene.camera.zoom(0.2);
 	scene.advance(2.0 * second);
 	const double later =
-		scene.camera_time.numerical_value_in(gravitational_time) - near;
+		scene.camera_time.numerical_value_in(geometric_time) - near;
 	CHECK(later > 0.0);
 	CHECK(later < near);
 }
@@ -38,6 +37,6 @@ TEST_CASE("Both clocks stand still while paused", "[scene]") {
 	Scene scene;
 	scene.settings.paused = true;
 	scene.advance(1.0 * second);
-	CHECK(scene.time == 0.0 * gravitational_time);
-	CHECK(scene.camera_time == 0.0 * gravitational_time);
+	CHECK(scene.time == 0.0 * geometric_time);
+	CHECK(scene.camera_time == 0.0 * geometric_time);
 }
