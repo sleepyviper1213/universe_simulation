@@ -124,6 +124,10 @@ signals:
 
 private:
 	void refresh_figures();
+	/// The settings that are new since the last call that logged any.
+	void log_changes();
+	/// Once a second, while there are new pictures.
+	void log_frame_rate();
 
 	/// Store \p value and tell QML, if it is a new one.
 	template <typename T>
@@ -139,6 +143,12 @@ private:
 	Figures figures_;
 	int images_ = 0;
 	QElapsedTimer since_refresh_;
+
+	scene::Settings last_seen_; ///< By log_changes().
+	scene::Settings logged_;
+	int images_to_log_ = 0;
+	bool logged_still_ = false; ///< Whether the last rate logged was 0.
+	QElapsedTimer since_log_;
 };
 
 } // namespace universe_simulation::app

@@ -36,6 +36,8 @@ struct Settings {
 	double render_scale = 0.5;
 	/// Whether the clock stands still.
 	bool paused = false;
+
+	friend bool operator==(const Settings &, const Settings &) = default;
 };
 
 inline constexpr physics::Radius DISK_INNER_RADIUS = physics::ISCO_RADIUS;

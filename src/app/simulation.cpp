@@ -36,6 +36,7 @@ using physics::gravitational_radius;
 using physics::gravitational_time;
 
 constexpr std::chrono::milliseconds REFRESH_INTERVAL{250};
+constexpr std::chrono::milliseconds LOG_INTERVAL{1000};
 constexpr scene::Yaw YAW_PER_POINT     = 0.005 * radian;
 constexpr scene::Pitch PITCH_PER_POINT = 0.005 * radian;
 /// Longest step of the clock, so that it does not jump after a stall.
@@ -79,6 +80,7 @@ Simulation::Simulation(QObject *parent) : QObject(parent) {
 	connect(timer, &QTimer::timeout, this, &Simulation::refresh_figures);
 	timer->start(REFRESH_INTERVAL);
 	since_refresh_.start();
+	since_log_.start();
 	refresh_figures();
 	spdlog::debug("simulation created");
 }
@@ -94,6 +96,61 @@ void Simulation::begin_frame(int new_images) {
 	const physics::WallTime elapsed = nanoseconds * nano<second>;
 	scene_.advance(std::min(elapsed, MAX_FRAME_TIME));
 	images_ += new_images;
+	images_to_log_ += new_images;
+}
+
+void Simulation::log_frame_rate() {
+	const qint64 elapsed = since_log_.elapsed();
+	if (elapsed < LOG_INTERVAL.count()) return;
+	const double rate = static_cast<double>(images_to_log_) * 1e3 /
+						static_cast<double>(elapsed);
+	// Once is enough for a picture that stands still.
+	if (images_to_log_ > 0 || !logged_still_)
+		spdlog::info(
+			"{:.0f} fps, render scale {:.2f}, camera at {:.1f} GM/c²{}",
+			rate,
+			render_scale(),
+			physics::in_gravitational_radii(scene_.camera.distance()),
+			paused() ? ", paused" : "");
+	logged_still_  = images_to_log_ == 0;
+	images_to_log_ = 0;
+	since_log_.start();
+}
+
+void Simulation::log_changes() {
+	const scene::Settings &now = scene_.settings;
+	// A slider on the move changes with every frame: wait until it rests.
+	const bool resting = now == last_seen_;
+	last_seen_         = now;
+	if (!resting || now == logged_) return;
+
+	const auto log = [](const char *name, double before, double after) {
+		if (before != after)
+			spdlog::info("{}: {:g} -> {:g}", name, before, after);
+	};
+	log("mass (solar masses)",
+		logged_.mass.numerical_value_in(solar_mass),
+		now.mass.numerical_value_in(solar_mass));
+	log("disk radius (GM/c²)",
+		physics::in_gravitational_radii(logged_.disk_outer_radius),
+		physics::in_gravitational_radii(now.disk_outer_radius));
+	log("disk colour (K)",
+		logged_.disk_temperature.numerical_value_in(kelvin),
+		now.disk_temperature.numerical_value_in(kelvin));
+	log("time rate (GM/c³ per s)",
+		logged_.time_rate.numerical_value_in(gravitational_time / second),
+		now.time_rate.numerical_value_in(gravitational_time / second));
+	log("exposure", logged_.exposure, now.exposure);
+	log("field of view (°)",
+		logged_.field_of_view.numerical_value_in(degree),
+		now.field_of_view.numerical_value_in(degree));
+	log("render scale", logged_.render_scale, now.render_scale);
+	if (logged_.relativistic_shift != now.relativistic_shift)
+		spdlog::info("doppler and redshift {}",
+					 now.relativistic_shift ? "on" : "off");
+	if (logged_.paused != now.paused)
+		spdlog::info(now.paused ? "paused" : "resumed");
+	logged_ = now;
 }
 
 void Simulation::orbit(double dx, double dy) {
@@ -103,6 +160,7 @@ void Simulation::orbit(double dx, double dy) {
 void Simulation::zoom(double factor) { scene_.camera.zoom(factor); }
 
 void Simulation::reset() {
+	spdlog::info("reset");
 	scene_ = {};
 	emit settings_changed();
 	refresh_figures();
@@ -190,6 +248,8 @@ void Simulation::set_paused(bool paused) {
 }
 
 void Simulation::refresh_figures() {
+	log_changes();
+	log_frame_rate();
 	const physics::PhysicalScale scale{scene_.settings.mass};
 	const physics::Radius distance = scene_.camera.distance();
 	const physics::Angle shadow_diameter =
