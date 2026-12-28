@@ -22,12 +22,12 @@ using physics::Length;
 using physics::PhotonFate;
 using physics::Vec3;
 
-// A place is not a displacement, nor a velocity a direction.
+// A place is not a displacement, nor a tangent a direction.
 template <typename T>
 concept Addable = requires(T a, T b) { a + b; };
 static_assert(!Addable<physics::Position>);
-static_assert(!std::convertible_to<physics::PathVelocity, physics::Direction>);
-static_assert(!std::convertible_to<physics::Direction, physics::PathVelocity>);
+static_assert(!std::convertible_to<physics::PathTangent, physics::Direction>);
+static_assert(!std::convertible_to<physics::Direction, physics::PathTangent>);
 
 namespace {
 /// A photon looked at from \p radius, \p angle away from the hole's centre.
@@ -61,11 +61,11 @@ TEST_CASE("Weak deflection matches the post-Newtonian series", "[photon]") {
 	const auto path  = physics::trace_photon(
 		{.position = physics::hole_centre +
 					 Vec3(-far, impact, 0.0) * gravitational_radius,
-		 .velocity = Vec3(1.0, 0.0, 0.0) * mp_units::one},
+		 .tangent  = Vec3(1.0, 0.0, 0.0) * mp_units::one},
 		far * gravitational_radius);
 	REQUIRE(path.fate == PhotonFate::Escaped);
 
-	const Vec3 out = path.end.velocity.numerical_value_in(mp_units::one);
+	const Vec3 out = path.end.tangent.numerical_value_in(mp_units::one);
 	const double deflection = std::atan2(-out.y(), out.x());
 	const double series =
 		4.0 / impact + 15.0 * std::numbers::pi / 4.0 / (impact * impact);
@@ -80,7 +80,7 @@ TEST_CASE("The photon sphere is a circular orbit", "[photon]") {
 	// tolerance is loose for a method that is accurate to about 1e-10 here.
 	constexpr int STEPS = 1000;
 	const Length step = 2.0 * std::numbers::pi * physics::PHOTON_SPHERE_RADIUS /
-						(norm(state.velocity) * STEPS);
+						(norm(state.tangent) * STEPS);
 	for (int i = 0; i < STEPS; ++i)
 		state = physics::advance_photon(state, step);
 	CHECK_THAT(norm(state.position - start.position)
