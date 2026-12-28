@@ -9,14 +9,30 @@
 #include <fmt/format.h>
 #include <spdlog/spdlog.h>
 
+#include <algorithm>
+#include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <expected>
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace universe_simulation::render {
 namespace {
+/// GPU time to aim for in a strip. The desktop has about 8 ms for a frame on a
+/// 120 Hz display, and may have to wait for a strip to end.
+constexpr double STRIP_NANOSECONDS = 2e6;
+/// Well below the 64 unfinished buffers at which a queue blocks.
+constexpr double MAX_STRIPS = 32.0;
+/// Until the first image is measured.
+constexpr double FIRST_GUESS_PER_PIXEL = 5.0;
+
+double pixel_count(PixelSize size) {
+	return static_cast<double>(size.width) * static_cast<double>(size.height);
+}
+
 NS::SharedPtr<NS::AutoreleasePool> make_pool() {
 	return NS::TransferPtr(NS::AutoreleasePool::alloc()->init());
 }
@@ -78,6 +94,7 @@ make_composite_pipeline(MTL::Device &device, MTL::Library &library) {
 std::string format_as(const RenderError &error) {
 	switch (error.kind) {
 	case RenderErrorKind::NoDevice: return "the window is not drawn with Metal";
+	case RenderErrorKind::Queue: return "Metal has no command queue left";
 	case RenderErrorKind::ShaderLibrary:
 		return fmt::format("cannot load the shaders: {}", error.quoted);
 	case RenderErrorKind::Pipeline:
@@ -87,41 +104,147 @@ std::string format_as(const RenderError &error) {
 }
 
 struct Renderer::Impl {
+	struct Image {
+		NS::SharedPtr<MTL::Texture> texture;
+		PixelSize size;
+	};
+
+	/// An image on its way. The completion handlers of its strips share it, on
+	/// threads of Metal's.
+	struct Trace {
+		std::shared_ptr<const Image> image;
+		std::atomic<std::uint32_t> strips_left    = 0;
+		std::atomic<std::int64_t> gpu_nanoseconds = 0;
+		std::atomic<bool> failed                  = false;
+	};
+
 	NS::SharedPtr<MTL::Device> device;
-	NS::SharedPtr<MTL::CommandQueue> queue;
+	NS::SharedPtr<MTL::CommandQueue> host_queue;
+	/// Not the host's: its frames would wait there for the tracing to end.
+	NS::SharedPtr<MTL::CommandQueue> trace_queue;
 	NS::SharedPtr<MTL::ComputePipelineState> trace_pipeline;
 	NS::SharedPtr<MTL::RenderPipelineState> composite_pipeline;
-	NS::SharedPtr<MTL::Texture> image;
+
+	/// Every image of the current size. One is free when only this list holds
+	/// it.
+	std::vector<std::shared_ptr<const Image>> images;
+	std::shared_ptr<const Image> finished; ///< The one to show.
+	std::shared_ptr<Trace> running;
+	double nanoseconds_per_pixel = FIRST_GUESS_PER_PIXEL;
 
 	/**
-	 * Block until the GPU is done with every frame committed so far.
+	 * Block until the GPU is done with every frame the host committed so far.
 	 *
 	 * Qt's command buffers do not retain what they use, so nothing here may be
 	 * released before that. A queue runs its buffers in order: once an empty
 	 * one completes, so have those before it.
 	 */
-	void wait_until_idle() const {
+	void wait_for_host() const {
 		spdlog::debug("waiting for the GPU");
 		const auto pool                = make_pool();
-		MTL::CommandBuffer *const last = queue->commandBuffer();
+		MTL::CommandBuffer *const last = host_queue->commandBuffer();
 		last->commit();
 		last->waitUntilCompleted();
 	}
 
-	void resize_image(PixelSize size) {
-		if (image) {
-			if (image->width() == size.width && image->height() == size.height)
-				return;
-			wait_until_idle();
-		}
+	/// An image of \p size that neither a trace nor the window uses. Null if
+	/// there is no memory for one.
+	std::shared_ptr<const Image> free_image(PixelSize size) {
+		// Whoever else holds one keeps it alive.
+		std::erase_if(images,
+					  [&](const auto &image) { return image->size != size; });
+		// Only this thread hands out references, so a count of one stays one.
+		const auto free = std::ranges::find_if(
+			images, [](const auto &image) { return image.use_count() == 1; });
+		if (free != images.end()) return *free;
+
 		MTL::TextureDescriptor *const descriptor =
 			MTL::TextureDescriptor::texture2DDescriptor(
 				MTL::PixelFormatRGBA8Unorm, size.width, size.height, false);
 		descriptor->setUsage(MTL::TextureUsageShaderRead |
 							 MTL::TextureUsageShaderWrite);
 		descriptor->setStorageMode(MTL::StorageModePrivate);
-		image = NS::TransferPtr(device->newTexture(descriptor));
-		spdlog::debug("image is now {}x{}", size.width, size.height);
+		auto texture = NS::TransferPtr(device->newTexture(descriptor));
+		if (!texture) return nullptr;
+		spdlog::debug("new image, {}x{}", size.width, size.height);
+		return images.emplace_back(std::make_shared<const Image>(
+			Image{.texture = std::move(texture), .size = size}));
+	}
+
+	/// Take over the running trace if the GPU is done with it.
+	/// \return Whether there is a new image to show.
+	bool collect() {
+		if (!running ||
+			running->strips_left.load(std::memory_order_acquire) != 0)
+			return false;
+		const std::shared_ptr<Trace> done = std::exchange(running, nullptr);
+		if (done->failed) {
+			spdlog::error("the GPU gave up on an image");
+			return false;
+		}
+		const auto nanoseconds =
+			static_cast<double>(done->gpu_nanoseconds.load());
+		nanoseconds_per_pixel = nanoseconds / pixel_count(done->image->size);
+		finished              = done->image;
+		spdlog::trace("image finished, {:.1f} ms of GPU time",
+					  nanoseconds * 1e-6);
+		return true;
+	}
+
+	/// How to cut an image so that a strip takes about STRIP_NANOSECONDS.
+	[[nodiscard]] std::uint32_t
+	rows_per_strip(PixelSize size, std::uint32_t group_height) const {
+		const double expected = nanoseconds_per_pixel * pixel_count(size);
+		const double strips   = std::clamp(
+			std::ceil(expected / STRIP_NANOSECONDS), 1.0, MAX_STRIPS);
+		const auto rows =
+			static_cast<std::uint32_t>(std::ceil(size.height / strips));
+		// Whole threadgroups, which use the GPU best.
+		return (rows + group_height - 1) / group_height * group_height;
+	}
+
+	void start(const FrameUniforms &uniforms, PixelSize size) {
+		auto image = free_image(size);
+		if (!image) {
+			spdlog::error(
+				"no memory for an image of {}x{}", size.width, size.height);
+			return;
+		}
+		const NS::UInteger group_width = trace_pipeline->threadExecutionWidth();
+		const NS::UInteger group_height =
+			trace_pipeline->maxTotalThreadsPerThreadgroup() / group_width;
+		const std::uint32_t rows =
+			rows_per_strip(size, static_cast<std::uint32_t>(group_height));
+
+		running              = std::make_shared<Trace>();
+		running->image       = std::move(image);
+		running->strips_left = (size.height + rows - 1) / rows;
+		for (std::uint32_t first = 0; first < size.height; first += rows) {
+			// Each strip in a buffer of its own: between two of them the GPU
+			// can turn to other work, such as the rest of the desktop.
+			MTL::CommandBuffer *const buffer = trace_queue->commandBuffer();
+			MTL::ComputeCommandEncoder *const encoder =
+				buffer->computeCommandEncoder();
+			encoder->setComputePipelineState(trace_pipeline.get());
+			encoder->setBytes(&uniforms, sizeof uniforms, 0);
+			encoder->setBytes(&first, sizeof first, 1);
+			encoder->setTexture(running->image->texture.get(), 0);
+			encoder->dispatchThreads(
+				MTL::Size::Make(
+					size.width, std::min(rows, size.height - first), 1),
+				MTL::Size::Make(group_width, group_height, 1));
+			encoder->endEncoding();
+			buffer->addCompletedHandler(
+				[trace = running](MTL::CommandBuffer *done) {
+					if (done->status() == MTL::CommandBufferStatusError)
+						trace->failed = true;
+					trace->gpu_nanoseconds += static_cast<std::int64_t>(
+						(done->GPUEndTime() - done->GPUStartTime()) * 1e9);
+					// Last: collect() reads the others once this is zero.
+					trace->strips_left.fetch_sub(1, std::memory_order_release);
+				});
+			buffer->commit();
+		}
 	}
 };
 
@@ -133,7 +256,7 @@ Renderer &Renderer::operator=(Renderer &&) noexcept = default;
 Renderer::~Renderer() {
 	// Null after a move: then another object owns the Metal objects.
 	if (!impl_) return;
-	impl_->wait_until_idle();
+	impl_->wait_for_host();
 	spdlog::debug("Metal renderer destroyed");
 }
 
@@ -146,8 +269,12 @@ Renderer::create(const MetalContext &context,
 	const auto pool = make_pool();
 	auto impl       = std::make_unique<Impl>();
 	impl->device    = NS::RetainPtr(static_cast<MTL::Device *>(context.device));
-	impl->queue =
+	impl->host_queue =
 		NS::RetainPtr(static_cast<MTL::CommandQueue *>(context.queue));
+	impl->trace_queue = NS::TransferPtr(impl->device->newCommandQueue());
+	if (!impl->trace_queue)
+		return std::unexpected(make_error(RenderErrorKind::Queue));
+	impl->trace_queue->setLabel(to_ns_string("Black hole tracing"));
 
 	NS::Error *error   = nullptr;
 	const auto library = NS::TransferPtr(impl->device->newLibrary(
@@ -170,35 +297,27 @@ Renderer::create(const MetalContext &context,
 	return Renderer(std::move(impl));
 }
 
-void Renderer::trace(void *command_buffer, const FrameUniforms &uniforms,
-					 PixelSize size) {
+bool Renderer::trace(const FrameUniforms &uniforms, PixelSize size) {
 	UNIVERSE_SIMULATION_VERIFY(impl_ != nullptr, "moved from");
-	UNIVERSE_SIMULATION_VERIFY(command_buffer != nullptr);
 	UNIVERSE_SIMULATION_VERIFY(size.width > 0 && size.height > 0,
 							   "Metal has no empty textures");
-	const auto pool = make_pool();
-	impl_->resize_image(size);
-	if (!impl_->image) return;
-
-	const MTL::ComputePipelineState &pipeline = *impl_->trace_pipeline.get();
-	MTL::ComputeCommandEncoder *const encoder =
-		static_cast<MTL::CommandBuffer *>(command_buffer)
-			->computeCommandEncoder();
-	encoder->setComputePipelineState(&pipeline);
-	encoder->setBytes(&uniforms, sizeof uniforms, 0);
-	encoder->setTexture(impl_->image.get(), 0);
-	const NS::UInteger group_width = pipeline.threadExecutionWidth();
-	const NS::UInteger group_height =
-		pipeline.maxTotalThreadsPerThreadgroup() / group_width;
-	encoder->dispatchThreads(MTL::Size::Make(size.width, size.height, 1),
-							 MTL::Size::Make(group_width, group_height, 1));
-	encoder->endEncoding();
+	const auto pool     = make_pool();
+	const bool finished = impl_->collect();
+	if (!impl_->running) impl_->start(uniforms, size);
+	return finished;
 }
 
-void Renderer::composite(void *encoder, PixelSize viewport) {
+void Renderer::composite(void *command_buffer, void *encoder,
+						 PixelSize viewport) {
 	UNIVERSE_SIMULATION_VERIFY(impl_ != nullptr, "moved from");
+	UNIVERSE_SIMULATION_VERIFY(command_buffer != nullptr);
 	UNIVERSE_SIMULATION_VERIFY(encoder != nullptr);
-	if (!impl_->image) return;
+	if (!impl_->finished) return;
+	// Holds the image until the GPU has drawn this frame: until then no trace
+	// may write to it, and it must not be released.
+	static_cast<MTL::CommandBuffer *>(command_buffer)
+		->addCompletedHandler(
+			[image = impl_->finished](MTL::CommandBuffer * /*done*/) {});
 	auto *const pass = static_cast<MTL::RenderCommandEncoder *>(encoder);
 	pass->setViewport({.originX = 0.0,
 					   .originY = 0.0,
@@ -207,7 +326,7 @@ void Renderer::composite(void *encoder, PixelSize viewport) {
 					   .znear   = 0.0,
 					   .zfar    = 1.0});
 	pass->setRenderPipelineState(impl_->composite_pipeline.get());
-	pass->setFragmentTexture(impl_->image.get(), 0);
+	pass->setFragmentTexture(impl_->finished->texture.get(), 0);
 	pass->drawPrimitives(
 		MTL::PrimitiveTypeTriangle, NS::UInteger{0}, NS::UInteger{3});
 }

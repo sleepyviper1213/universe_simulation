@@ -13,6 +13,7 @@ namespace universe_simulation::render {
 /// What can go wrong setting up Metal.
 enum class RenderErrorKind : std::uint8_t {
 	NoDevice,      ///< The window is not drawn with Metal.
+	Queue,         ///< No command queue for the tracing.
 	ShaderLibrary, ///< The compiled shaders did not load; `quoted` says why.
 	Pipeline,      ///< A shader was refused; `quoted` says why.
 };
@@ -38,9 +39,10 @@ struct MetalContext {
 /**
  * \brief Draws frames with Metal, as a guest in somebody else's.
  *
- * A frame takes two steps, because Metal cannot run a compute kernel inside a
- * render pass: trace() before the host's pass, composite() inside it. Use it on
- * one thread only, the one that records the host's commands.
+ * Tracing an image can take longer than the display shows a frame, so the host
+ * does not wait for it: trace() works on a queue of its own, and composite()
+ * shows the image finished last. Use it on one thread only, the one that
+ * records the host's commands.
  */
 class Renderer {
 public:
@@ -50,18 +52,19 @@ public:
 
 	Renderer(Renderer &&) noexcept;
 	Renderer &operator=(Renderer &&) noexcept;
-	/// Waits for the GPU to finish the frames committed so far.
+	/// Waits for the GPU to finish the host's frames committed so far.
 	~Renderer();
 
-	/// Trace the picture into an image of \p size.
-	/// \param command_buffer id<MTLCommandBuffer> with no pass open.
-	void trace(void *command_buffer, const FrameUniforms &uniforms,
-			   PixelSize size);
+	/// Start tracing the picture into an image of \p size, unless the GPU is
+	/// still busy with the one before. Call once a frame.
+	/// \return Whether an image was finished since the last call.
+	bool trace(const FrameUniforms &uniforms, PixelSize size);
 
-	/// Stretch the image traced last over \p viewport. Does nothing before the
-	/// first trace().
+	/// Stretch the image finished last over \p viewport. Does nothing before
+	/// there is one.
+	/// \param command_buffer id<MTLCommandBuffer> that \p encoder records into.
 	/// \param encoder id<MTLRenderCommandEncoder> of the window's main pass.
-	void composite(void *encoder, PixelSize viewport);
+	void composite(void *command_buffer, void *encoder, PixelSize viewport);
 
 	/// Name of the GPU in use.
 	[[nodiscard]] std::string device_name() const;

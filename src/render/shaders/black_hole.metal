@@ -315,10 +315,13 @@ static float3 trace(Photon photon, constant FrameUniforms &frame) {
 	return color; // still circling the photon sphere: as good as captured
 }
 
+/// Traces a strip of the image, starting at \p first_row.
 kernel void render_black_hole(constant FrameUniforms &frame [[buffer(0)]],
+							  constant uint &first_row [[buffer(1)]],
 							  texture2d<float, access::write> output
 							  [[texture(0)]],
-							  uint2 pixel [[thread_position_in_grid]]) {
+							  uint2 in_strip [[thread_position_in_grid]]) {
+	const uint2 pixel = uint2(in_strip.x, in_strip.y + first_row);
 	const float2 size = float2(output.get_width(), output.get_height());
 	// Centre of the pixel, in units of half the height, y upwards.
 	const float2 ndc   = (2.0f * (float2(pixel) + 0.5f) - size) / size.y;

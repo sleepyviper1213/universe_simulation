@@ -85,7 +85,7 @@ Simulation::Simulation(QObject *parent) : QObject(parent) {
 
 Simulation::~Simulation() { spdlog::debug("simulation destroyed"); }
 
-void Simulation::begin_frame() {
+void Simulation::begin_frame(int new_images) {
 	const auto nanoseconds =
 		since_last_frame_.isValid()
 			? static_cast<double>(since_last_frame_.nsecsElapsed())
@@ -93,7 +93,7 @@ void Simulation::begin_frame() {
 	since_last_frame_.start();
 	const physics::WallTime elapsed = nanoseconds * nano<second>;
 	scene_.advance(std::min(elapsed, MAX_FRAME_TIME));
-	++frames_;
+	images_ += new_images;
 }
 
 void Simulation::orbit(double dx, double dy) {
@@ -199,8 +199,8 @@ void Simulation::refresh_figures() {
 	};
 
 	const auto elapsed = static_cast<double>(since_refresh_.restart());
-	const double rate  = elapsed > 0.0 ? frames_ * 1e3 / elapsed : 0.0;
-	frames_            = 0;
+	const double rate  = elapsed > 0.0 ? images_ * 1e3 / elapsed : 0.0;
+	images_            = 0;
 
 	figures_.horizon       = length(physics::HORIZON_RADIUS);
 	figures_.photon_sphere = length(physics::PHOTON_SPHERE_RADIUS);

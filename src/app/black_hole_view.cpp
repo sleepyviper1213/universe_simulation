@@ -73,7 +73,7 @@ void BlackHoleView::synchronize() {
 			renderer_, &UnderlayRenderer::failed, this, &BlackHoleView::failed);
 	}
 
-	simulation_->begin_frame();
+	simulation_->begin_frame(renderer_->take_finished_images());
 	const QSizeF viewport =
 		QSizeF(window()->size()) * window()->effectiveDevicePixelRatio();
 	renderer_->set_frame(

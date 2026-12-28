@@ -85,7 +85,9 @@ public:
 	[[nodiscard]] const scene::Scene &scene() const { return scene_; }
 
 	/// Advance the clock to now, for a frame about to be drawn.
-	void begin_frame();
+	/// \param new_images Pictures finished since the last call. The window is
+	/// drawn more often than a slow picture in it.
+	void begin_frame(int new_images);
 
 	/// Turn the camera as a drag by \p dx, \p dy points asks for.
 	Q_INVOKABLE void orbit(double dx, double dy);
@@ -135,7 +137,7 @@ private:
 	QElapsedTimer since_last_frame_;
 
 	Figures figures_;
-	int frames_ = 0;
+	int images_ = 0;
 	QElapsedTimer since_refresh_;
 };
 

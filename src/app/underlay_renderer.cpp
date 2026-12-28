@@ -67,12 +67,7 @@ void UnderlayRenderer::trace() {
 	if (!frame_ || !ensure_renderer()) return;
 	spdlog::trace(
 		"frame: trace {}x{}", frame_->image.width, frame_->image.height);
-	window_.beginExternalCommands();
-	renderer_->trace(
-		resource(window_, QSGRendererInterface::CommandListResource),
-		frame_->uniforms,
-		frame_->image);
-	window_.endExternalCommands();
+	if (renderer_->trace(frame_->uniforms, frame_->image)) ++finished_images_;
 }
 
 void UnderlayRenderer::composite() {
@@ -80,6 +75,7 @@ void UnderlayRenderer::composite() {
 	spdlog::trace("frame: composite");
 	window_.beginExternalCommands();
 	renderer_->composite(
+		resource(window_, QSGRendererInterface::CommandListResource),
 		resource(window_, QSGRendererInterface::CommandEncoderResource),
 		frame_->viewport);
 	window_.endExternalCommands();
