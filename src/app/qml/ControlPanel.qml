@@ -50,15 +50,21 @@ Pane {
             RowLayout {
                 Layout.fillWidth: true
 
-                Button {
+                IconButton {
+                    readonly property string play: "M7 4 L20 12 L7 20 Z"
+                    readonly property string pause: "M6 4 H10 V20 H6 Z M14 4 H18 V20 H14 Z"
+
                     Layout.fillWidth: true
                     checkable: true
                     checked: root.simulation.paused
+                    iconPath: checked ? play : pause
                     text: checked ? qsTr("Resume") : qsTr("Pause")
                     onToggled: root.simulation.paused = checked
                 }
-                Button {
+                IconButton {
                     Layout.fillWidth: true
+                    // A circle that turns back on itself, then the arrowhead.
+                    iconPath: "M12 4 A8 8 0 1 1 5.07 8 L6.8 9 A6 6 0 1 0 12 6 Z M12 1 V9 L7 5 Z"
                     text: qsTr("Reset")
                     onClicked: {
                         root.simulation.reset();

@@ -12,6 +12,7 @@ set_target_properties(universe_simulation_app PROPERTIES AUTOMOC ON)
 set(_qml_files
     qml/ControlPanel.qml
     qml/Figure.qml
+    qml/IconButton.qml
     qml/Main.qml
     qml/SettingSlider.qml)
 # In the module they sit at the top, without the folder.
