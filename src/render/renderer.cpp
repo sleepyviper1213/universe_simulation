@@ -12,10 +12,13 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <deque>
 #include <expected>
 #include <memory>
+#include <optional>
 #include <ratio>
 #include <string>
 #include <utility>
@@ -25,12 +28,15 @@ namespace universe_simulation::render {
 namespace {
 /// GPU time to aim for in a strip. The desktop has about 8 ms for a frame on a
 /// 120 Hz display, and may have to wait for a strip to end.
-constexpr double STRIP_NANOSECONDS = 2e6;
+constexpr double STRIP_NANOSECONDS = 1e6;
 /// How much of each frame of the display tracing may fill. The rest is for the
 /// window and the desktop: without it, even the mouse pointer lags.
 constexpr double GPU_SHARE = 0.75;
 /// Well below the 64 unfinished buffers at which a queue blocks.
 constexpr double MAX_STRIPS = 32.0;
+/// Images in the works at once: the time one leaves of a frame goes to the
+/// next.
+constexpr std::size_t MAX_RUNNING = 2;
 /// Until the first image is measured.
 constexpr double FIRST_GUESS_PER_PIXEL = 5.0;
 
@@ -114,18 +120,38 @@ struct Renderer::Impl {
 		PixelSize size;
 	};
 
+	/// What an image shows, and how large.
+	struct Subject {
+		FrameUniforms uniforms;
+		PixelSize size;
+
+		friend bool operator==(const Subject &a, const Subject &b) {
+			// Nothing but floats, without padding. Taking 0 and -0 for
+			// different only costs an image.
+			return a.size == b.size &&
+				   std::memcmp(&a.uniforms, &b.uniforms, sizeof a.uniforms) ==
+					   0;
+		}
+	};
+
 	/// An image on its way. The completion handlers of its strips share it, on
 	/// threads of Metal's.
 	struct Trace {
 		std::shared_ptr<const Image> image;
 		FrameUniforms uniforms{};
-		std::uint32_t rows             = 0; ///< In a strip.
-		std::uint32_t strips_per_frame = 0;
-		std::uint32_t next_row         = 0; ///< The first not submitted yet.
+		std::uint32_t rows             = 0;   ///< In a strip.
+		double nanoseconds_per_strip   = 0.0; ///< Expected.
+		std::uint32_t strips_submitted = 0;
+		std::uint32_t next_row         = 0;   ///< The first not submitted yet.
 		/// Not finished, whether submitted or not.
 		std::atomic<std::uint32_t> strips_left    = 0;
+		std::atomic<std::uint32_t> strips_done    = 0;
 		std::atomic<std::int64_t> gpu_nanoseconds = 0;
 		std::atomic<bool> failed                  = false;
+
+		[[nodiscard]] bool is_submitted() const {
+			return next_row >= image->size.height;
+		}
 	};
 
 	NS::SharedPtr<MTL::Device> device;
@@ -138,9 +164,10 @@ struct Renderer::Impl {
 	/// Every image of the current size. One is free when only this list holds
 	/// it.
 	std::vector<std::shared_ptr<const Image>> images;
-	std::shared_ptr<const Image> finished; ///< The one to show.
-	FrameUniforms finished_uniforms{};     ///< What it shows.
-	std::shared_ptr<Trace> running;
+	std::shared_ptr<const Image> finished;      ///< The one to show.
+	std::deque<std::shared_ptr<Trace>> running; ///< Oldest first.
+	std::optional<Subject> newest;              ///< Of the image begun last.
+	double allowance = 0.0; ///< Nanoseconds of GPU time left to fill.
 	double nanoseconds_per_pixel = FIRST_GUESS_PER_PIXEL;
 
 	/**
@@ -182,25 +209,29 @@ struct Renderer::Impl {
 			Image{.texture = std::move(texture), .size = size}));
 	}
 
-	/// Take over the running trace if the GPU is done with it.
+	/// Take over the traces that the GPU is done with.
 	/// \return Whether there is a new image to show.
 	bool collect() {
-		if (!running ||
-			running->strips_left.load(std::memory_order_acquire) != 0)
-			return false;
-		const std::shared_ptr<Trace> done = std::exchange(running, nullptr);
-		if (done->failed) {
-			spdlog::error("the GPU gave up on an image");
-			return false;
+		bool any = false;
+		while (!running.empty() && running.front()->strips_left.load(
+									   std::memory_order_acquire) == 0) {
+			const std::shared_ptr<Trace> done = running.front();
+			running.pop_front();
+			if (done->failed) {
+				spdlog::error("the GPU gave up on an image");
+				newest.reset(); // so that it is tried again
+				continue;
+			}
+			const auto nanoseconds =
+				static_cast<double>(done->gpu_nanoseconds.load());
+			nanoseconds_per_pixel =
+				nanoseconds / pixel_count(done->image->size);
+			finished = done->image;
+			any      = true;
+			spdlog::trace("image finished, {:.1f} ms of GPU time",
+						  nanoseconds * 1e-6);
 		}
-		const auto nanoseconds =
-			static_cast<double>(done->gpu_nanoseconds.load());
-		nanoseconds_per_pixel = nanoseconds / pixel_count(done->image->size);
-		finished              = done->image;
-		finished_uniforms     = done->uniforms;
-		spdlog::trace("image finished, {:.1f} ms of GPU time",
-					  nanoseconds * 1e-6);
-		return true;
+		return any;
 	}
 
 	/// Rows in a threadgroup as wide as the GPU executes at once.
@@ -222,76 +253,95 @@ struct Renderer::Impl {
 		return (rows + group_height - 1) / group_height * group_height;
 	}
 
-	/// Prepare an image of \p size. submit() then has the GPU work on it.
-	void start(const FrameUniforms &uniforms, PixelSize size,
-			   DisplayInterval interval) {
-		auto image = free_image(size);
+	/// Prepare an image that shows \p subject. The GPU has no work on it yet.
+	/// \return Whether there was memory for one.
+	bool start(const Subject &subject) {
+		const PixelSize size = subject.size;
+		auto image           = free_image(size);
 		if (!image) {
 			spdlog::error(
 				"no memory for an image of {}x{}", size.width, size.height);
-			return;
+			return false;
 		}
-		const std::uint32_t rows   = rows_per_strip(size, group_height());
-		const std::uint32_t strips = (size.height + rows - 1) / rows;
-
-		// Spread evenly, so that the GPU gets as long a rest in every frame.
-		const double budget = std::nano::den * GPU_SHARE * interval.count();
-		const double frames = std::max(
-			1.0, std::ceil(nanoseconds_per_pixel * pixel_count(size) / budget));
-
-		running                   = std::make_shared<Trace>();
-		running->image            = std::move(image);
-		running->uniforms         = uniforms;
-		running->rows             = rows;
-		running->strips_per_frame = std::max(
-			1U, static_cast<std::uint32_t>(std::ceil(strips / frames)));
-		running->strips_left = strips;
+		const auto trace   = std::make_shared<Trace>();
+		trace->image       = std::move(image);
+		trace->uniforms    = subject.uniforms;
+		trace->rows        = rows_per_strip(size, group_height());
+		trace->strips_left = (size.height + trace->rows - 1) / trace->rows;
+		trace->nanoseconds_per_strip =
+			nanoseconds_per_pixel * pixel_count(size) / trace->strips_left;
+		running.push_back(trace);
+		newest = subject;
+		return true;
 	}
 
-	/// Hand the GPU this frame's share of the running trace, if any is left.
-	void submit() {
-		const PixelSize size = running->image->size;
-		for (std::uint32_t i = 0;
-			 i < running->strips_per_frame && running->next_row < size.height;
-			 ++i) {
-			const std::uint32_t first = running->next_row;
-			running->next_row += running->rows;
-			// Each strip in a buffer of its own: between two of them the GPU
-			// can turn to other work, such as the rest of the desktop.
-			MTL::CommandBuffer *const buffer = trace_queue->commandBuffer();
-			MTL::ComputeCommandEncoder *const encoder =
-				buffer->computeCommandEncoder();
-			encoder->setComputePipelineState(trace_pipeline.get());
-			encoder->setBytes(&running->uniforms, sizeof running->uniforms, 0);
-			encoder->setBytes(&first, sizeof first, 1);
-			encoder->setTexture(running->image->texture.get(), 0);
-			encoder->dispatchThreads(
-				MTL::Size::Make(size.width,
-								std::min(running->rows, size.height - first),
-								1),
-				MTL::Size::Make(
-					trace_pipeline->threadExecutionWidth(), group_height(), 1));
-			encoder->endEncoding();
-			buffer->addCompletedHandler(
-				[trace = running](MTL::CommandBuffer *done) {
-					if (done->status() == MTL::CommandBufferStatusError)
-						trace->failed = true;
-					trace->gpu_nanoseconds += static_cast<std::int64_t>(
-						(done->GPUEndTime() - done->GPUStartTime()) * 1e9);
-					// Last: collect() reads the others once this is zero.
-					trace->strips_left.fetch_sub(1, std::memory_order_release);
-				});
-			buffer->commit();
-		}
+	/// Hand the GPU the next strip of \p trace.
+	void submit_strip(const std::shared_ptr<Trace> &trace) {
+		const PixelSize size      = trace->image->size;
+		const std::uint32_t first = trace->next_row;
+		trace->next_row += trace->rows;
+		// Each strip in a buffer of its own: between two of them the GPU can
+		// turn to other work, such as the rest of the desktop.
+		MTL::CommandBuffer *const buffer = trace_queue->commandBuffer();
+		MTL::ComputeCommandEncoder *const encoder =
+			buffer->computeCommandEncoder();
+		encoder->setComputePipelineState(trace_pipeline.get());
+		encoder->setBytes(&trace->uniforms, sizeof trace->uniforms, 0);
+		encoder->setBytes(&first, sizeof first, 1);
+		encoder->setTexture(trace->image->texture.get(), 0);
+		encoder->dispatchThreads(
+			MTL::Size::Make(
+				size.width, std::min(trace->rows, size.height - first), 1),
+			MTL::Size::Make(
+				trace_pipeline->threadExecutionWidth(), group_height(), 1));
+		encoder->endEncoding();
+		++trace->strips_submitted;
+		buffer->addCompletedHandler([trace](MTL::CommandBuffer *done) {
+			if (done->status() == MTL::CommandBufferStatusError)
+				trace->failed = true;
+			trace->gpu_nanoseconds += static_cast<std::int64_t>(
+				(done->GPUEndTime() - done->GPUStartTime()) * 1e9);
+			++trace->strips_done;
+			// Last: collect() reads the others once this is zero.
+			trace->strips_left.fetch_sub(1, std::memory_order_release);
+		});
+		buffer->commit();
 	}
 
-	/// Whether the image finished last already shows this.
-	[[nodiscard]] bool is_shown(const FrameUniforms &uniforms,
-								PixelSize size) const {
-		// Nothing but floats, without padding. Taking 0 and -0 for different
-		// only costs an image.
-		return finished && finished->size == size &&
-			   std::memcmp(&finished_uniforms, &uniforms, sizeof uniforms) == 0;
+	/// GPU time that what was submitted and is not finished should still take.
+	[[nodiscard]] double backlog_nanoseconds() const {
+		double sum = 0.0;
+		for (const auto &trace : running)
+			sum += trace->nanoseconds_per_strip *
+				   (trace->strips_submitted - trace->strips_done);
+		return sum;
+	}
+
+	/// Fill this frame's share of the GPU: first with the rest of the images
+	/// begun, then with a new one, if it would show anything new.
+	void submit(const Subject &subject, DisplayInterval interval) {
+		const double share = std::nano::den * GPU_SHARE * interval.count();
+		// What is too little for a strip is kept for the next frame. No more
+		// than that: unused time does not add up to a burst.
+		allowance   = std::min(allowance, STRIP_NANOSECONDS) + share;
+		double room = std::min(
+			allowance, share + STRIP_NANOSECONDS - backlog_nanoseconds());
+		while (true) {
+			if (running.empty() || running.back()->is_submitted()) {
+				// Begun without room to go on, it would be out of date.
+				if (room < STRIP_NANOSECONDS) return;
+				if (running.size() >= MAX_RUNNING || newest == subject ||
+					!start(subject))
+					return;
+			}
+			const std::shared_ptr<Trace> &trace = running.back();
+			// A strip longer than the share gets a frame to itself.
+			const double cost = std::min(trace->nanoseconds_per_strip, share);
+			if (cost > room) return;
+			submit_strip(trace);
+			room -= cost;
+			allowance -= cost;
+		}
 	}
 };
 
@@ -352,9 +402,7 @@ bool Renderer::trace(const FrameUniforms &uniforms, PixelSize size,
 	UNIVERSE_SIMULATION_VERIFY(interval.count() > 0.0);
 	const auto pool     = make_pool();
 	const bool finished = impl_->collect();
-	if (!impl_->running && !impl_->is_shown(uniforms, size))
-		impl_->start(uniforms, size, interval);
-	if (impl_->running) impl_->submit();
+	impl_->submit({.uniforms = uniforms, .size = size}, interval);
 	return finished;
 }
 

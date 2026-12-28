@@ -59,10 +59,10 @@ public:
 	/// Waits for the GPU to finish the host's frames committed so far.
 	~Renderer();
 
-	/// Trace the picture into an image of \p size, after the one the GPU is
-	/// still busy with. Does nothing if the last image already shows it. Call
-	/// once a frame: a large image is spread over several, to leave the GPU
-	/// time for the desktop in each.
+	/// Go on tracing: first what earlier calls began, then the picture into an
+	/// image of \p size, unless the last one already shows it. Call once a
+	/// frame. Each call fills only part of the GPU's time, to leave some for
+	/// the desktop, so a large image takes several.
 	/// \return Whether an image was finished since the last call.
 	/// \pre \p interval is positive.
 	bool trace(const FrameUniforms &uniforms, PixelSize size,
