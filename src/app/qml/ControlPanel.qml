@@ -11,6 +11,8 @@ Pane {
 
     required property Simulation simulation
     property real maximumHeight: Infinity
+    /// Name of the black hole picked last, until a slider is moved.
+    property string chosen: ""
 
     width: 320
     height: Math.min(implicitHeight, maximumHeight)
@@ -58,7 +60,10 @@ Pane {
                 Button {
                     Layout.fillWidth: true
                     text: qsTr("Reset")
-                    onClicked: root.simulation.reset()
+                    onClicked: {
+                        root.simulation.reset();
+                        root.chosen = "";
+                    }
                 }
             }
             RowLayout {
@@ -86,7 +91,11 @@ Pane {
 
                         Layout.fillWidth: true
                         text: modelData.name
-                        onClicked: root.simulation.mass = modelData.mass
+                        highlighted: root.chosen === modelData.name
+                        onClicked: {
+                            root.simulation.mass = modelData.mass;
+                            root.chosen = modelData.name;
+                        }
                     }
                 }
             }
@@ -97,7 +106,10 @@ Pane {
                 to: 1e10
                 logarithmic: true
                 value: root.simulation.mass
-                onMoved: value => root.simulation.mass = value
+                onMoved: value => {
+                    root.simulation.mass = value;
+                    root.chosen = "";
+                }
             }
             SettingSlider {
                 label: qsTr("Disk radius")
@@ -105,7 +117,10 @@ Pane {
                 from: 8
                 to: 60
                 value: root.simulation.diskRadius
-                onMoved: value => root.simulation.diskRadius = value
+                onMoved: value => {
+                    root.simulation.diskRadius = value;
+                    root.chosen = "";
+                }
             }
             SettingSlider {
                 label: qsTr("Disk colour")
@@ -113,7 +128,10 @@ Pane {
                 from: 2000
                 to: 20000
                 value: root.simulation.diskTemperature
-                onMoved: value => root.simulation.diskTemperature = value
+                onMoved: value => {
+                    root.simulation.diskTemperature = value;
+                    root.chosen = "";
+                }
             }
             SettingSlider {
                 label: qsTr("Time rate")
@@ -121,7 +139,10 @@ Pane {
                 from: 0
                 to: 100
                 value: root.simulation.timeRate
-                onMoved: value => root.simulation.timeRate = value
+                onMoved: value => {
+                    root.simulation.timeRate = value;
+                    root.chosen = "";
+                }
             }
             SettingSlider {
                 label: qsTr("Exposure")
@@ -130,7 +151,10 @@ Pane {
                 to: 20
                 logarithmic: true
                 value: root.simulation.exposure
-                onMoved: value => root.simulation.exposure = value
+                onMoved: value => {
+                    root.simulation.exposure = value;
+                    root.chosen = "";
+                }
             }
             SettingSlider {
                 label: qsTr("Field of view")
@@ -138,7 +162,10 @@ Pane {
                 from: 10
                 to: 110
                 value: root.simulation.fieldOfView
-                onMoved: value => root.simulation.fieldOfView = value
+                onMoved: value => {
+                    root.simulation.fieldOfView = value;
+                    root.chosen = "";
+                }
             }
             SettingSlider {
                 label: qsTr("Render scale")
@@ -146,7 +173,10 @@ Pane {
                 from: 0.25
                 to: 1
                 value: root.simulation.renderScale
-                onMoved: value => root.simulation.renderScale = value
+                onMoved: value => {
+                    root.simulation.renderScale = value;
+                    root.chosen = "";
+                }
             }
             Switch {
                 text: qsTr("Doppler and redshift")
