@@ -9,6 +9,7 @@
 #include <mp-units/systems/si.h>
 
 #include <cmath>
+#include <cstring>
 
 namespace universe_simulation::render {
 namespace {
@@ -53,6 +54,11 @@ FrameUniforms make_frame_uniforms(const scene::Scene &scene) {
 		.look = pack(
 			{settings.exposure, settings.relativistic_shift ? 1.0 : 0.0, 0.0}),
 	};
+}
+
+bool same_picture(const FrameUniforms &a, const FrameUniforms &b) {
+	// Nothing but floats, without padding.
+	return std::memcmp(&a, &b, sizeof a) == 0;
 }
 
 } // namespace universe_simulation::render

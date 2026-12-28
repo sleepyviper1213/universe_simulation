@@ -31,9 +31,9 @@ struct Settings {
 	/// Vertical.
 	mp_units::quantity<mp_units::si::degree> field_of_view =
 		50.0 * mp_units::si::degree;
-	/// Rendered pixels per screen pixel, along each axis.
-	/// Half: on a Retina display one ray per point, a quarter of the work.
-	double render_scale = 0.5;
+	/// Rendered pixels per screen pixel, along each axis, at most: AutoScale
+	/// chooses how many it is.
+	double max_render_scale = 1.0;
 	/// Whether the clock stands still.
 	bool paused = false;
 

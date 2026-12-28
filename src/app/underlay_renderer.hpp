@@ -33,10 +33,15 @@ public:
 	/// Set what to draw from now on. Call while the GUI thread is blocked.
 	void set_frame(const Frame &frame) { frame_ = frame; }
 
+	struct Finished {
+		int images                   = 0;
+		double nanoseconds_per_pixel = 0.0; ///< Of GPU time, in the last one.
+	};
+
 	/// Images finished since the last call. Call while the GUI thread is
 	/// blocked.
-	[[nodiscard]] int take_finished_images() {
-		return std::exchange(finished_images_, 0);
+	[[nodiscard]] Finished take_finished() {
+		return std::exchange(finished_, {});
 	}
 
 signals:
@@ -52,7 +57,7 @@ private:
 	std::optional<render::Renderer> renderer_;
 	bool failed_ = false;
 	std::optional<Frame> frame_;
-	int finished_images_ = 0;
+	Finished finished_;
 };
 
 } // namespace universe_simulation::app

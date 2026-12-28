@@ -1,6 +1,7 @@
 #pragma once
 
 #include "physics/units.hpp"
+#include "scene/auto_scale.hpp"
 #include "scene/scene.hpp"
 
 #include <QtQmlIntegration/qqmlintegration.h>
@@ -26,6 +27,7 @@ struct Figures {
 	Q_PROPERTY(QString rocheLimit MEMBER roche_limit)
 	Q_PROPERTY(QString lightEnergy MEMBER light_energy)
 	Q_PROPERTY(QString shadowDiameter MEMBER shadow_diameter)
+	Q_PROPERTY(QString renderScale MEMBER render_scale)
 	Q_PROPERTY(QString frameRate MEMBER frame_rate)
 
 public:
@@ -40,6 +42,7 @@ public:
 	QString roche_limit;
 	QString light_energy;
 	QString shadow_diameter;
+	QString render_scale;
 	QString frame_rate;
 };
 
@@ -68,8 +71,9 @@ class Simulation : public QObject {
 				   NOTIFY settings_changed)
 	Q_PROPERTY(double exposure READ exposure WRITE set_exposure NOTIFY
 				   settings_changed)
-	Q_PROPERTY(double renderScale READ render_scale WRITE set_render_scale
-				   NOTIFY settings_changed)
+	/// The scale in use may be smaller: see Figures.
+	Q_PROPERTY(double maxRenderScale READ max_render_scale WRITE
+				   set_max_render_scale NOTIFY settings_changed)
 	Q_PROPERTY(bool relativisticShift READ relativistic_shift WRITE
 				   set_relativistic_shift NOTIFY settings_changed)
 	Q_PROPERTY(
@@ -84,6 +88,9 @@ public:
 	Q_DISABLE_COPY_MOVE(Simulation)
 
 	[[nodiscard]] const scene::Scene &scene() const { return scene_; }
+
+	/// Chooses the render scale, up to max_render_scale().
+	scene::AutoScale &auto_scale() { return auto_scale_; }
 
 	/// Advance the clock to now, for a frame about to be drawn.
 	/// \param new_images Pictures finished since the last call. The window is
@@ -110,8 +117,8 @@ public:
 	void set_field_of_view(double degrees);
 	[[nodiscard]] double exposure() const;
 	void set_exposure(double exposure);
-	[[nodiscard]] double render_scale() const;
-	void set_render_scale(double scale);
+	[[nodiscard]] double max_render_scale() const;
+	void set_max_render_scale(double scale);
 	[[nodiscard]] bool relativistic_shift() const;
 	void set_relativistic_shift(bool on);
 	[[nodiscard]] bool is_paused() const;
@@ -139,6 +146,7 @@ private:
 	}
 
 	scene::Scene scene_;
+	scene::AutoScale auto_scale_;
 	QElapsedTimer since_last_frame_;
 
 	Figures figures_;

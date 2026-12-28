@@ -34,6 +34,10 @@ struct PixelSize {
 /// How long the display shows a frame.
 using DisplayInterval = std::chrono::duration<double>;
 
+/// How much of each frame of the display tracing may fill. The rest is for the
+/// window and the desktop: without it, even the mouse pointer lags.
+inline constexpr double GPU_SHARE = 0.75;
+
 /// The Metal objects of whoever owns the window. Untyped, as Qt hands them out.
 struct MetalContext {
 	void *device; ///< id<MTLDevice>
@@ -67,6 +71,9 @@ public:
 	/// \pre \p interval is positive.
 	bool trace(const FrameUniforms &uniforms, PixelSize size,
 			   DisplayInterval interval);
+
+	/// GPU time a pixel took in the image finished last.
+	[[nodiscard]] double nanoseconds_per_pixel() const;
 
 	/// Stretch the image finished last over \p viewport. Does nothing before
 	/// there is one.

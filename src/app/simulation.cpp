@@ -6,6 +6,7 @@
 #include "physics/roche.hpp"
 #include "physics/units.hpp"
 #include "render/shader_types.h"
+#include "scene/auto_scale.hpp"
 #include "scene/orbit_camera.hpp"
 #include "scene/scene.hpp"
 
@@ -95,12 +96,13 @@ void Simulation::log_frame_rate() {
 						static_cast<double>(elapsed);
 	// Once is enough for a picture that stands still.
 	if (images_to_log_ > 0 || !logged_still_)
-		spdlog::info(
-			"{:.0f} fps, render scale {:.2f}, camera at {:.1f} GM/c²{}",
-			rate,
-			render_scale(),
-			physics::in_gravitational_radii(scene_.camera.distance()),
-			is_paused() ? ", paused" : "");
+		spdlog::info("{:.0f} fps, render scale {:.2f} of {:.2f}, camera at "
+					 "{:.1f} GM/c²{}",
+					 rate,
+					 auto_scale_.current(),
+					 max_render_scale(),
+					 physics::in_gravitational_radii(scene_.camera.distance()),
+					 is_paused() ? ", paused" : "");
 	logged_still_  = images_to_log_ == 0;
 	images_to_log_ = 0;
 	since_log_.start();
@@ -133,7 +135,7 @@ void Simulation::log_changes() {
 	log("field of view (°)",
 		logged_.field_of_view.numerical_value_in(deg),
 		now.field_of_view.numerical_value_in(deg));
-	log("render scale", logged_.render_scale, now.render_scale);
+	log("max render scale", logged_.max_render_scale, now.max_render_scale);
 	if (logged_.relativistic_shift != now.relativistic_shift)
 		spdlog::info("doppler and redshift {}",
 					 now.relativistic_shift ? "on" : "off");
@@ -212,11 +214,13 @@ void Simulation::set_exposure(double exposure) {
 	assign(scene_.settings.exposure, exposure);
 }
 
-double Simulation::render_scale() const { return scene_.settings.render_scale; }
+double Simulation::max_render_scale() const {
+	return scene_.settings.max_render_scale;
+}
 
-void Simulation::set_render_scale(double scale) {
-	UNIVERSE_SIMULATION_VERIFY(scale > 0.0 && scale <= 1.0);
-	assign(scene_.settings.render_scale, scale);
+void Simulation::set_max_render_scale(double scale) {
+	UNIVERSE_SIMULATION_VERIFY(scale >= scene::AutoScale::MIN && scale <= 1.0);
+	assign(scene_.settings.max_render_scale, scale);
 }
 
 bool Simulation::relativistic_shift() const {
@@ -278,6 +282,8 @@ void Simulation::refresh_figures() {
 		1);
 	figures_.shadow_diameter =
 		tr("%1°").arg(shadow_diameter.numerical_value_in(deg), 0, 'f', 2);
+	figures_.render_scale =
+		tr("%1× (auto)").arg(auto_scale_.current(), 0, 'f', 2);
 	figures_.frame_rate = tr("%1 fps").arg(rate, 0, 'f', 0);
 	emit figures_changed();
 }

@@ -174,13 +174,13 @@ Pane {
                 }
             }
             SettingSlider {
-                label: qsTr("Render scale")
+                label: qsTr("Max render scale")
                 valueText: qsTr("%1×").arg(value.toFixed(2))
                 from: 0.25
                 to: 1
-                value: root.simulation.renderScale
+                value: root.simulation.maxRenderScale
                 onMoved: value => {
-                    root.simulation.renderScale = value;
+                    root.simulation.maxRenderScale = value;
                     root.chosen = "";
                 }
             }
@@ -245,6 +245,10 @@ Pane {
             Figure {
                 label: qsTr("Shadow diameter")
                 value: root.simulation.figures.shadowDiameter
+            }
+            Figure {
+                label: qsTr("Render scale")
+                value: root.simulation.figures.renderScale
             }
             Figure {
                 label: qsTr("Frame rate")

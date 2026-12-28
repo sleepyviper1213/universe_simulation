@@ -1,11 +1,13 @@
 #pragma once
 
+#include "render/shader_types.h"
 #include "simulation.hpp"
 
 #include <QtQmlIntegration/qqmlintegration.h>
 
 #include <QQuickItem>
 #include <QString>
+#include <optional>
 
 class QQuickWindow;
 
@@ -46,6 +48,8 @@ private:
 	Simulation *simulation_ = nullptr;
 	/// Belongs to the render thread, which creates and deletes it.
 	UnderlayRenderer *renderer_ = nullptr;
+	/// What the last frame showed.
+	std::optional<render::FrameUniforms> last_uniforms_;
 };
 
 } // namespace universe_simulation::app

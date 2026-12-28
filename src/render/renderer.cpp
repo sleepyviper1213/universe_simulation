@@ -2,6 +2,7 @@
 
 #include "core/config.hpp"
 #include "core/error/verify.hpp"
+#include "frame_uniforms.hpp"
 #include "shader_types.h"
 
 #include <Foundation/Foundation.hpp>
@@ -14,7 +15,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <deque>
 #include <expected>
 #include <memory>
@@ -29,9 +29,6 @@ namespace {
 /// GPU time to aim for in a strip. The desktop has about 8 ms for a frame on a
 /// 120 Hz display, and may have to wait for a strip to end.
 constexpr double STRIP_NANOSECONDS = 1e6;
-/// How much of each frame of the display tracing may fill. The rest is for the
-/// window and the desktop: without it, even the mouse pointer lags.
-constexpr double GPU_SHARE = 0.75;
 /// Well below the 64 unfinished buffers at which a queue blocks.
 constexpr double MAX_STRIPS = 32.0;
 /// Images in the works at once: the time one leaves of a frame goes to the
@@ -126,11 +123,7 @@ struct Renderer::Impl {
 		PixelSize size;
 
 		friend bool operator==(const Subject &a, const Subject &b) {
-			// Nothing but floats, without padding. Taking 0 and -0 for
-			// different only costs an image.
-			return a.size == b.size &&
-				   std::memcmp(&a.uniforms, &b.uniforms, sizeof a.uniforms) ==
-					   0;
+			return a.size == b.size && same_picture(a.uniforms, b.uniforms);
 		}
 	};
 
@@ -404,6 +397,11 @@ bool Renderer::trace(const FrameUniforms &uniforms, PixelSize size,
 	const bool finished = impl_->collect();
 	impl_->submit({.uniforms = uniforms, .size = size}, interval);
 	return finished;
+}
+
+double Renderer::nanoseconds_per_pixel() const {
+	UNIVERSE_SIMULATION_VERIFY(impl_ != nullptr, "moved from");
+	return impl_->nanoseconds_per_pixel;
 }
 
 void Renderer::composite(void *command_buffer, void *encoder,

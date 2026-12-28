@@ -14,10 +14,14 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <ratio>
 #include <utility>
 
 namespace universe_simulation::app {
 namespace {
+/// Images a second to choose the render scale for.
+constexpr double TARGET_RATE = 60.0;
+
 render::PixelSize to_pixels(const QSizeF &size) {
 	// Metal has no empty textures.
 	const auto count = [](double length) {
@@ -81,14 +85,29 @@ void BlackHoleView::synchronize() {
 			renderer_, &UnderlayRenderer::failed, this, &BlackHoleView::failed);
 	}
 
-	simulation_->begin_frame(renderer_->take_finished_images());
+	const UnderlayRenderer::Finished finished = renderer_->take_finished();
+	simulation_->begin_frame(finished.images);
 	const QSizeF viewport =
 		QSizeF(window()->size()) * window()->effectiveDevicePixelRatio();
-	renderer_->set_frame(
-		{.uniforms = render::make_frame_uniforms(simulation_->scene()),
-		 .image    = to_pixels(viewport * simulation_->render_scale()),
-		 .viewport = to_pixels(viewport),
-		 .interval = display_interval(*window())});
+	const render::FrameUniforms uniforms =
+		render::make_frame_uniforms(simulation_->scene());
+	const render::DisplayInterval interval = display_interval(*window());
+
+	if (finished.images > 0)
+		simulation_->auto_scale().add_image(finished.nanoseconds_per_pixel);
+	// Aims for TARGET_RATE, or for what a slower display can show.
+	const double seconds = std::max(interval.count(), 1.0 / TARGET_RATE);
+	const double scale   = simulation_->auto_scale().choose(
+		{.max_scale     = simulation_->max_render_scale(),
+		 .window_pixels = std::max(1.0, viewport.width() * viewport.height()),
+		 .nanoseconds   = std::nano::den * render::GPU_SHARE * seconds},
+		last_uniforms_ && render::same_picture(*last_uniforms_, uniforms));
+	last_uniforms_ = uniforms;
+
+	renderer_->set_frame({.uniforms = uniforms,
+						  .image    = to_pixels(viewport * scale),
+						  .viewport = to_pixels(viewport),
+						  .interval = interval});
 }
 
 void BlackHoleView::invalidate() {
