@@ -8,7 +8,8 @@
 
 /**
  * \file
- * \brief A non-rotating (Schwarzschild) black hole.
+ * \brief A non-rotating (Schwarzschild) black hole. For the other kind see
+ * rotating_black_hole.hpp.
  *
  * In the units of physics/units.hpp its geometry has no free parameter: the
  * mass only sets how many metres and seconds a unit is, which is what
