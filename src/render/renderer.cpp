@@ -13,8 +13,10 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <expected>
 #include <memory>
+#include <ratio>
 #include <string>
 #include <utility>
 #include <vector>
@@ -24,6 +26,9 @@ namespace {
 /// GPU time to aim for in a strip. The desktop has about 8 ms for a frame on a
 /// 120 Hz display, and may have to wait for a strip to end.
 constexpr double STRIP_NANOSECONDS = 2e6;
+/// How much of each frame of the display tracing may fill. The rest is for the
+/// window and the desktop: without it, even the mouse pointer lags.
+constexpr double GPU_SHARE = 0.75;
 /// Well below the 64 unfinished buffers at which a queue blocks.
 constexpr double MAX_STRIPS = 32.0;
 /// Until the first image is measured.
@@ -113,6 +118,11 @@ struct Renderer::Impl {
 	/// threads of Metal's.
 	struct Trace {
 		std::shared_ptr<const Image> image;
+		FrameUniforms uniforms{};
+		std::uint32_t rows             = 0; ///< In a strip.
+		std::uint32_t strips_per_frame = 0;
+		std::uint32_t next_row         = 0; ///< The first not submitted yet.
+		/// Not finished, whether submitted or not.
 		std::atomic<std::uint32_t> strips_left    = 0;
 		std::atomic<std::int64_t> gpu_nanoseconds = 0;
 		std::atomic<bool> failed                  = false;
@@ -129,6 +139,7 @@ struct Renderer::Impl {
 	/// it.
 	std::vector<std::shared_ptr<const Image>> images;
 	std::shared_ptr<const Image> finished; ///< The one to show.
+	FrameUniforms finished_uniforms{};     ///< What it shows.
 	std::shared_ptr<Trace> running;
 	double nanoseconds_per_pixel = FIRST_GUESS_PER_PIXEL;
 
@@ -186,9 +197,17 @@ struct Renderer::Impl {
 			static_cast<double>(done->gpu_nanoseconds.load());
 		nanoseconds_per_pixel = nanoseconds / pixel_count(done->image->size);
 		finished              = done->image;
+		finished_uniforms     = done->uniforms;
 		spdlog::trace("image finished, {:.1f} ms of GPU time",
 					  nanoseconds * 1e-6);
 		return true;
+	}
+
+	/// Rows in a threadgroup as wide as the GPU executes at once.
+	[[nodiscard]] std::uint32_t group_height() const {
+		return static_cast<std::uint32_t>(
+			trace_pipeline->maxTotalThreadsPerThreadgroup() /
+			trace_pipeline->threadExecutionWidth());
 	}
 
 	/// How to cut an image so that a strip takes about STRIP_NANOSECONDS.
@@ -203,36 +222,55 @@ struct Renderer::Impl {
 		return (rows + group_height - 1) / group_height * group_height;
 	}
 
-	void start(const FrameUniforms &uniforms, PixelSize size) {
+	/// Prepare an image of \p size. submit() then has the GPU work on it.
+	void start(const FrameUniforms &uniforms, PixelSize size,
+			   DisplayInterval interval) {
 		auto image = free_image(size);
 		if (!image) {
 			spdlog::error(
 				"no memory for an image of {}x{}", size.width, size.height);
 			return;
 		}
-		const NS::UInteger group_width = trace_pipeline->threadExecutionWidth();
-		const NS::UInteger group_height =
-			trace_pipeline->maxTotalThreadsPerThreadgroup() / group_width;
-		const std::uint32_t rows =
-			rows_per_strip(size, static_cast<std::uint32_t>(group_height));
+		const std::uint32_t rows   = rows_per_strip(size, group_height());
+		const std::uint32_t strips = (size.height + rows - 1) / rows;
 
-		running              = std::make_shared<Trace>();
-		running->image       = std::move(image);
-		running->strips_left = (size.height + rows - 1) / rows;
-		for (std::uint32_t first = 0; first < size.height; first += rows) {
+		// Spread evenly, so that the GPU gets as long a rest in every frame.
+		const double budget = std::nano::den * GPU_SHARE * interval.count();
+		const double frames = std::max(
+			1.0, std::ceil(nanoseconds_per_pixel * pixel_count(size) / budget));
+
+		running                   = std::make_shared<Trace>();
+		running->image            = std::move(image);
+		running->uniforms         = uniforms;
+		running->rows             = rows;
+		running->strips_per_frame = std::max(
+			1U, static_cast<std::uint32_t>(std::ceil(strips / frames)));
+		running->strips_left = strips;
+	}
+
+	/// Hand the GPU this frame's share of the running trace, if any is left.
+	void submit() {
+		const PixelSize size = running->image->size;
+		for (std::uint32_t i = 0;
+			 i < running->strips_per_frame && running->next_row < size.height;
+			 ++i) {
+			const std::uint32_t first = running->next_row;
+			running->next_row += running->rows;
 			// Each strip in a buffer of its own: between two of them the GPU
 			// can turn to other work, such as the rest of the desktop.
 			MTL::CommandBuffer *const buffer = trace_queue->commandBuffer();
 			MTL::ComputeCommandEncoder *const encoder =
 				buffer->computeCommandEncoder();
 			encoder->setComputePipelineState(trace_pipeline.get());
-			encoder->setBytes(&uniforms, sizeof uniforms, 0);
+			encoder->setBytes(&running->uniforms, sizeof running->uniforms, 0);
 			encoder->setBytes(&first, sizeof first, 1);
 			encoder->setTexture(running->image->texture.get(), 0);
 			encoder->dispatchThreads(
+				MTL::Size::Make(size.width,
+								std::min(running->rows, size.height - first),
+								1),
 				MTL::Size::Make(
-					size.width, std::min(rows, size.height - first), 1),
-				MTL::Size::Make(group_width, group_height, 1));
+					trace_pipeline->threadExecutionWidth(), group_height(), 1));
 			encoder->endEncoding();
 			buffer->addCompletedHandler(
 				[trace = running](MTL::CommandBuffer *done) {
@@ -245,6 +283,15 @@ struct Renderer::Impl {
 				});
 			buffer->commit();
 		}
+	}
+
+	/// Whether the image finished last already shows this.
+	[[nodiscard]] bool is_shown(const FrameUniforms &uniforms,
+								PixelSize size) const {
+		// Nothing but floats, without padding. Taking 0 and -0 for different
+		// only costs an image.
+		return finished && finished->size == size &&
+			   std::memcmp(&finished_uniforms, &uniforms, sizeof uniforms) == 0;
 	}
 };
 
@@ -297,13 +344,17 @@ Renderer::create(const MetalContext &context,
 	return Renderer(std::move(impl));
 }
 
-bool Renderer::trace(const FrameUniforms &uniforms, PixelSize size) {
+bool Renderer::trace(const FrameUniforms &uniforms, PixelSize size,
+					 DisplayInterval interval) {
 	UNIVERSE_SIMULATION_VERIFY(impl_ != nullptr, "moved from");
 	UNIVERSE_SIMULATION_VERIFY(size.width > 0 && size.height > 0,
 							   "Metal has no empty textures");
+	UNIVERSE_SIMULATION_VERIFY(interval.count() > 0.0);
 	const auto pool     = make_pool();
 	const bool finished = impl_->collect();
-	if (!impl_->running) impl_->start(uniforms, size);
+	if (!impl_->running && !impl_->is_shown(uniforms, size))
+		impl_->start(uniforms, size, interval);
+	if (impl_->running) impl_->submit();
 	return finished;
 }
 

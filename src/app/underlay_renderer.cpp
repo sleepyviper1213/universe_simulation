@@ -67,7 +67,8 @@ void UnderlayRenderer::trace() {
 	if (!frame_ || !ensure_renderer()) return;
 	spdlog::trace(
 		"frame: trace {}x{}", frame_->image.width, frame_->image.height);
-	if (renderer_->trace(frame_->uniforms, frame_->image)) ++finished_images_;
+	if (renderer_->trace(frame_->uniforms, frame_->image, frame_->interval))
+		++finished_images_;
 }
 
 void UnderlayRenderer::composite() {

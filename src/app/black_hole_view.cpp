@@ -9,6 +9,7 @@
 
 #include <QQuickWindow>
 #include <QRunnable>
+#include <QScreen>
 #include <QSizeF>
 #include <algorithm>
 #include <cmath>
@@ -23,6 +24,13 @@ render::PixelSize to_pixels(const QSizeF &size) {
 		return static_cast<std::uint32_t>(std::max(1.0, std::round(length)));
 	};
 	return {.width = count(size.width()), .height = count(size.height())};
+}
+
+render::DisplayInterval display_interval(const QQuickWindow &window) {
+	constexpr double USUAL_RATE = 60.0;
+	const QScreen *const screen = window.screen();
+	const double rate = screen == nullptr ? 0.0 : screen->refreshRate();
+	return render::DisplayInterval(1.0 / (rate > 0.0 ? rate : USUAL_RATE));
 }
 } // namespace
 
@@ -79,7 +87,8 @@ void BlackHoleView::synchronize() {
 	renderer_->set_frame(
 		{.uniforms = render::make_frame_uniforms(simulation_->scene()),
 		 .image    = to_pixels(viewport * simulation_->render_scale()),
-		 .viewport = to_pixels(viewport)});
+		 .viewport = to_pixels(viewport),
+		 .interval = display_interval(*window())});
 }
 
 void BlackHoleView::invalidate() {

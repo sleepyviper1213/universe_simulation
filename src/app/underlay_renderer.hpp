@@ -22,6 +22,7 @@ public:
 		render::FrameUniforms uniforms;
 		render::PixelSize image;    ///< To trace.
 		render::PixelSize viewport; ///< To stretch it over.
+		render::DisplayInterval interval;
 	};
 
 	/// \param window Must outlive the renderer.

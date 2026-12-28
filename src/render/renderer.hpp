@@ -3,6 +3,7 @@
 #include "core/error/failure.hpp"
 #include "shader_types.h"
 
+#include <chrono>
 #include <cstdint>
 #include <expected>
 #include <memory>
@@ -30,6 +31,9 @@ struct PixelSize {
 	friend bool operator==(const PixelSize &, const PixelSize &) = default;
 };
 
+/// How long the display shows a frame.
+using DisplayInterval = std::chrono::duration<double>;
+
 /// The Metal objects of whoever owns the window. Untyped, as Qt hands them out.
 struct MetalContext {
 	void *device; ///< id<MTLDevice>
@@ -55,10 +59,14 @@ public:
 	/// Waits for the GPU to finish the host's frames committed so far.
 	~Renderer();
 
-	/// Start tracing the picture into an image of \p size, unless the GPU is
-	/// still busy with the one before. Call once a frame.
+	/// Trace the picture into an image of \p size, after the one the GPU is
+	/// still busy with. Does nothing if the last image already shows it. Call
+	/// once a frame: a large image is spread over several, to leave the GPU
+	/// time for the desktop in each.
 	/// \return Whether an image was finished since the last call.
-	bool trace(const FrameUniforms &uniforms, PixelSize size);
+	/// \pre \p interval is positive.
+	bool trace(const FrameUniforms &uniforms, PixelSize size,
+			   DisplayInterval interval);
 
 	/// Stretch the image finished last over \p viewport. Does nothing before
 	/// there is one.
