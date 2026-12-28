@@ -13,6 +13,21 @@ constant float HORIZON_RADIUS       = 2.0f;
 constant float PHOTON_SPHERE_RADIUS = 3.0f;
 constant int MAX_STEPS              = 200;
 
+/// Radius of a star, in radians.
+constant float STAR_RADIUS = 0.0011f;
+
+/// Light that circles the hole before it crosses the disk shows as a thin ring
+/// around the shadow, between these impact parameters.
+constant float RING_INNER = 5.195f;
+constant float RING_OUTER = 5.32f;
+/// Width, in impact parameter, of the ring of light that has turned by one
+/// circle. The width falls by a factor of e with every further radian.
+constant float RING_WIDTH = 0.08f;
+/// Rays for a pixel on the ring, if it is wider than this in impact parameter.
+/// Otherwise one is enough.
+constant int RING_RAYS      = 4;
+constant float COARSE_PIXEL = 0.008f;
+
 // ---------------------------------------------------------------------------
 // Light paths. Each stays in a plane through the centre of the hole, where
 // u = 1/r obeys u'' = 3u^2 - u, the prime being the derivative by the angle
@@ -258,9 +273,10 @@ static float4 shade_disk(float3 position, float h_y,
 // The sky
 // ---------------------------------------------------------------------------
 
-/// Stars scattered over the faces of a cube, at most one to a cell.
+/// Stars scattered over the faces of a cube, at most one to a cell. None is
+/// smaller than \p pixel, the angle a pixel covers: it would flicker.
 static float3 star_layer(float3 direction, float cells, float probability,
-						 float salt) {
+						 float salt, float pixel) {
 	const float3 size = abs(direction);
 	float3 face; // the two coordinates on the face, then its number
 	if (size.x >= size.y && size.x >= size.z)
@@ -278,12 +294,16 @@ static float3 star_layer(float3 direction, float cells, float probability,
 	const float3 b      = hash(id + int3(0, 0, 100));
 	const float2 center = cell + 0.2f + 0.6f * a.xy;
 	const float offset  = length(scaled - center) / cells;
-	const float glow    = exp(-offset * offset / (0.0011f * 0.0011f));
+	// A larger one is as much fainter.
+	const float spread = max(STAR_RADIUS, pixel);
+	const float shrink = STAR_RADIUS / spread;
+	const float glow =
+		shrink * shrink * exp(-offset * offset / (spread * spread));
 	return black_body_color(mix(2800.0f, 12000.0f, b.y * b.y)) *
 		   (glow * (0.15f + 3.0f * pow(b.x, 8.0f)));
 }
 
-static float3 sky(float3 direction) {
+static float3 sky(float3 direction, float pixel) {
 	const float from_plane =
 		dot(direction, normalize(float3(0.35f, 0.8f, 0.5f)));
 	const float band = exp(-14.0f * from_plane * from_plane);
@@ -293,8 +313,9 @@ static float3 sky(float3 direction) {
 		milky_way =
 			float3(0.85f, 0.75f, 0.7f) * (0.10f * band * clouds * clouds);
 	}
-	return milky_way + star_layer(direction, 60.0f, 0.08f, 0.0f) +
-		   star_layer(direction, 150.0f, 0.06f + 0.2f * band, 10.0f) * 0.4f;
+	return milky_way + star_layer(direction, 60.0f, 0.08f, 0.0f, pixel) +
+		   star_layer(direction, 150.0f, 0.06f + 0.2f * band, 10.0f, pixel) *
+			   0.4f;
 }
 
 // ---------------------------------------------------------------------------
@@ -308,8 +329,8 @@ static float first_disk_crossing(float3 outward, float3 sideways) {
 }
 
 /// The light an observer at rest at \p position sees along \p direction,
-/// followed backwards in time.
-static float3 trace(float3 position, float3 direction,
+/// followed backwards in time. \p pixel is the angle a pixel covers.
+static float3 trace(float3 position, float3 direction, float pixel,
 					constant FrameUniforms &frame) {
 	// Axes of the plane the path stays in.
 	const float radius     = length(position);
@@ -325,11 +346,12 @@ static float3 trace(float3 position, float3 direction,
 	point.u     = 1.0f / radius;
 	point.slope = -point.u * clock_rate * cosine / sine;
 
-	float angle         = 0.0f; // from outward towards sideways
-	float crossing      = first_disk_crossing(outward, sideways);
-	float3 color        = float3(0.0f);
-	float transmittance = 1.0f;
-	bool escaped        = false;
+	float angle             = 0.0f; // from outward towards sideways
+	float crossing          = first_disk_crossing(outward, sideways);
+	float3 color            = float3(0.0f);
+	float transmittance     = 1.0f;
+	bool escaped            = false;
+	const float pixel_width = radius / clock_rate * pixel;
 	for (int i = 0; i < MAX_STEPS; ++i) {
 		// ANGLE_STEP, or less where that would change u by too much.
 		const float step =
@@ -339,12 +361,17 @@ static float3 trace(float3 position, float3 direction,
 
 		// A step is shorter than the half turn between two crossings.
 		if (crossing <= angle + step) {
+			// A ring too thin for the rays of a pixel would break into dots, so
+			// it fades out before that.
+			const float ring = RING_WIDTH * exp(2.0f * M_PI_F - crossing);
+			const float seen = smoothstep(0.15f, 0.4f, ring / pixel_width);
+			if (seen == 0.0f) break;
 			const float u =
 				StepCubic(point, next, step).at((crossing - angle) / step);
 			if (u > 0.0f) { // otherwise it escapes first
 				const float3 place =
 					(cos(crossing) * outward + sin(crossing) * sideways) / u;
-				const float4 layer = shade_disk(place, h_y, frame);
+				const float4 layer = seen * shade_disk(place, h_y, frame);
 				color += transmittance * layer.xyz;
 				transmittance *= 1.0f - layer.w;
 			}
@@ -364,9 +391,34 @@ static float3 trace(float3 position, float3 direction,
 	// Here and not in the loop, so that neighbouring rays do it together. One
 	// still circling the photon sphere is as good as captured.
 	if (escaped)
-		color +=
-			transmittance * sky(cos(angle) * outward + sin(angle) * sideways);
+		color += transmittance *
+				 sky(cos(angle) * outward + sin(angle) * sideways, pixel);
 	return color;
+}
+
+/// Whether the pixel around \p direction may show the ring, which is too thin
+/// for one ray to a pixel: most would miss it, and leave a dashed line.
+static bool on_ring(float3 position, float3 direction, float pixel) {
+	const float radius = length(position);
+	const float cosine = dot(direction, position) / radius;
+	if (radius <= PHOTON_SPHERE_RADIUS || cosine >= 0.0f) return false;
+	const float scale  = radius / sqrt(1.0f - HORIZON_RADIUS / radius);
+	const float impact = scale * sqrt(max(1.0f - cosine * cosine, 0.0f));
+	const float width  = scale * pixel;
+	return width > COARSE_PIXEL && impact > RING_INNER - width &&
+		   impact < RING_OUTER + width;
+}
+
+/// Direction in which the camera sees the point \p at of an image of \p size
+/// pixels.
+static float3 view_direction(float2 at, float2 size,
+							 constant FrameUniforms &frame) {
+	// In units of half the height, y upwards.
+	const float2 ndc   = (2.0f * at - size) / size.y;
+	const float2 plane = float2(ndc.x, -ndc.y) * frame.camera_position.w;
+	return normalize(frame.camera_forward.xyz +
+					 plane.x * frame.camera_right.xyz +
+					 plane.y * frame.camera_up.xyz);
 }
 
 /// Traces a strip of the image, starting at \p first_row. The image fills the
@@ -379,16 +431,28 @@ kernel void render_black_hole(constant FrameUniforms &frame [[buffer(0)]],
 							  uint2 in_strip [[thread_position_in_grid]]) {
 	const uint2 pixel = uint2(in_strip.x, in_strip.y + first_row);
 	const float2 size = float2(image_size);
-	// Centre of the pixel, in units of half the height, y upwards.
-	const float2 ndc   = (2.0f * (float2(pixel) + 0.5f) - size) / size.y;
-	const float2 plane = float2(ndc.x, -ndc.y) * frame.camera_position.w;
-	const float3 direction =
-		normalize(frame.camera_forward.xyz + plane.x * frame.camera_right.xyz +
-				  plane.y * frame.camera_up.xyz);
+	const float angle = 2.0f * frame.camera_position.w / size.y; // of a pixel
+	const float3 position = frame.camera_position.xyz;
+	const float2 corner   = float2(pixel);
 
-	const float3 light = trace(frame.camera_position.xyz, direction, frame);
-	output.write(float4(encode_srgb(tone_map(light * frame.look.x)), 1.0f),
-				 pixel);
+	const int rays =
+		on_ring(position, view_direction(corner + 0.5f, size, frame), angle)
+			? RING_RAYS
+			: 1;
+	float3 color = float3(0.0f);
+	for (int i = 0; i < rays; ++i) {
+		// Spread evenly over the pixel; a single one goes through its centre.
+		const float2 place = float2((float(i) + 0.5f) / float(rays),
+									fract(0.5f + float(i) * 0.618034f));
+		const float3 light = trace(position,
+								   view_direction(corner + place, size, frame),
+								   angle,
+								   frame);
+		// Tone mapped first: a ray much brighter than white must not outweigh
+		// the others.
+		color += tone_map(light * frame.look.x);
+	}
+	output.write(float4(encode_srgb(color / float(rays)), 1.0f), pixel);
 }
 
 // ---------------------------------------------------------------------------
