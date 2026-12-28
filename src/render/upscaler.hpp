@@ -19,7 +19,7 @@ public:
 	/// \param device id<MTLDevice>
 	/// \param output Of the enlarged images, and the largest that the images to
 	/// enlarge may be.
-	/// \return Null if the GPU does not support it.
+	/// \return Null if the GPU or the toolchain does not support it.
 	static std::unique_ptr<Upscaler> create(void *device, PixelSize output);
 
 	Upscaler(const Upscaler &)            = delete;
@@ -44,7 +44,8 @@ private:
 	Upscaler(void *scaler, PixelSize output)
 		: scaler_(scaler), output_(output) {}
 
-	void *scaler_; ///< id<MTLFXSpatialScaler>, owned.
+	/// id<MTLFXSpatialScaler>, owned. Unused without MetalFX.
+	[[maybe_unused]] void *scaler_;
 	PixelSize output_;
 };
 

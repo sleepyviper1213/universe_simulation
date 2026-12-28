@@ -2,10 +2,11 @@
 // and released by hand.
 #include "upscaler.hpp"
 
+#include <memory>
+
+#if __has_include(<MetalFX/MetalFX.h>)
 #import <Metal/Metal.h>
 #import <MetalFX/MetalFX.h>
-
-#include <memory>
 
 namespace universe_simulation::render {
 namespace {
@@ -63,3 +64,19 @@ void Upscaler::encode(void *command_buffer, void *from, PixelSize size,
 }
 
 } // namespace universe_simulation::render
+
+#else // a toolchain without MetalFX: there is never an upscaler
+
+namespace universe_simulation::render {
+
+std::unique_ptr<Upscaler> Upscaler::create(void *, PixelSize) {
+	return nullptr;
+}
+Upscaler::~Upscaler() = default;
+unsigned long Upscaler::input_usage() const { return 0; }
+unsigned long Upscaler::output_usage() const { return 0; }
+void Upscaler::encode(void *, void *, PixelSize, void *) const {}
+
+} // namespace universe_simulation::render
+
+#endif

@@ -39,6 +39,11 @@ constexpr std::size_t MAX_RUNNING = 2;
 /// Until the first image is measured.
 constexpr double FIRST_GUESS_PER_PIXEL = 5.0;
 constexpr double FIRST_GUESS_UPSCALE   = 1.5e6;
+/// The most that upscaling may take of what tracing the whole window would.
+/// Beyond that, the time is better spent on tracing more pixels.
+constexpr double MAX_UPSCALE_SHARE = 0.1;
+/// Images to judge that by. The first ones take longer.
+constexpr int UPSCALE_TRIAL = 5;
 /// Frames that the window must keep its size before there is an upscaler for
 /// it: making one takes too long to do in every frame of a resize.
 constexpr int SETTLED_FRAMES            = 15;
@@ -196,7 +201,9 @@ struct Renderer::Impl {
 
 	std::shared_ptr<const Upscaler> upscaler; ///< Null if there is none (yet).
 	PixelSize window{};
-	int settled_frames = 0; ///< For which the window had this size.
+	int settled_frames  = 0;    ///< For which the window had this size.
+	int upscaled_images = 0;
+	bool upscaling_pays = true; ///< As far as is known.
 
 	/// Every image for the current window. One is free when only this list
 	/// holds it.
@@ -240,15 +247,28 @@ struct Renderer::Impl {
 		window         = size;
 		if (upscaler && upscaler->output() != size) upscaler.reset();
 		// Once: where there is none, there will be none in the next frame.
-		if (settled_frames != SETTLED_FRAMES) return;
+		if (settled_frames != SETTLED_FRAMES || !upscaling_pays) return;
 		upscaler = Upscaler::create(device.get(), size);
 		if (!upscaler) {
-			spdlog::warn("no MetalFX: stretching images instead");
+			spdlog::debug("no MetalFX: stretching images instead");
 			return;
 		}
 		spdlog::info(
 			"upscaling to {}x{} with MetalFX", size.width, size.height);
 		newest.reset(); // so that a still picture is upscaled too
+	}
+
+	/// Give up upscaling for good if it costs more than it is worth. Both costs
+	/// are of the same image, so the speed the GPU runs at does not matter.
+	void judge_upscaling() {
+		const double share =
+			upscale_nanoseconds / (nanoseconds_per_pixel * pixel_count(window));
+		upscaling_pays = share <= MAX_UPSCALE_SHARE;
+		spdlog::info("MetalFX takes {:.0f}% of the time to trace the whole "
+					 "window: {}",
+					 share * 100.0,
+					 upscaling_pays ? "worth it" : "tracing more instead");
+		if (!upscaling_pays) upscaler.reset();
 	}
 
 	/// An image for the window that neither a trace nor the window uses. Null
@@ -301,6 +321,8 @@ struct Renderer::Impl {
 			if (done->upscaler)
 				upscale_nanoseconds =
 					static_cast<double>(done->upscale_nanoseconds.load());
+			if (done->upscaler && ++upscaled_images == UPSCALE_TRIAL)
+				judge_upscaling();
 			any = true;
 			spdlog::trace(
 				"image finished, {:.1f} ms of GPU time and {:.1f} to upscale",

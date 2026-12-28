@@ -12,8 +12,16 @@ target_link_libraries(universe_simulation_render
     PRIVATE fmt::fmt
             spdlog::spdlog
             "-framework Foundation"
-            "-framework Metal"
-            "-framework MetalFX")
+            "-framework Metal")
+
+# Without MetalFX, which came with the SDK of macOS 13, upscaler.mm does nothing.
+set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+try_compile(UNIVERSE_SIMULATION_HAS_METALFX
+    SOURCE_FROM_CONTENT metalfx.mm "#import <MetalFX/MetalFX.h>\n")
+unset(CMAKE_TRY_COMPILE_TARGET_TYPE)
+if(UNIVERSE_SIMULATION_HAS_METALFX)
+    target_link_libraries(universe_simulation_render PRIVATE "-framework MetalFX")
+endif()
 
 set_warnings(universe_simulation_render)
 enable_hardening(universe_simulation_render)
