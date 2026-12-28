@@ -67,9 +67,12 @@ void UnderlayRenderer::trace() {
 	if (!frame_ || !ensure_renderer()) return;
 	spdlog::trace(
 		"frame: trace {}x{}", frame_->image.width, frame_->image.height);
-	if (renderer_->trace(frame_->uniforms, frame_->image, frame_->interval)) {
+	if (renderer_->trace(frame_->uniforms,
+						 frame_->image,
+						 frame_->viewport,
+						 frame_->interval)) {
 		++finished_.images;
-		finished_.nanoseconds_per_pixel = renderer_->nanoseconds_per_pixel();
+		finished_.cost = renderer_->cost();
 	}
 }
 

@@ -2,7 +2,8 @@
 add_library(universe_simulation_render STATIC
     frame_uniforms.cpp
     metal_cpp.cpp
-    renderer.cpp)
+    renderer.cpp
+    upscaler.mm)
 add_library(universe_simulation::render ALIAS universe_simulation_render)
 target_include_directories(universe_simulation_render SYSTEM PRIVATE ${METAL_CPP_INCLUDE_DIR})
 target_link_libraries(universe_simulation_render
@@ -11,7 +12,8 @@ target_link_libraries(universe_simulation_render
     PRIVATE fmt::fmt
             spdlog::spdlog
             "-framework Foundation"
-            "-framework Metal")
+            "-framework Metal"
+            "-framework MetalFX")
 
 set_warnings(universe_simulation_render)
 enable_hardening(universe_simulation_render)

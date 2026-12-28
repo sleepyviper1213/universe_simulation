@@ -93,14 +93,19 @@ void BlackHoleView::synchronize() {
 		render::make_frame_uniforms(simulation_->scene());
 	const render::DisplayInterval interval = display_interval(*window());
 
-	if (finished.images > 0)
-		simulation_->auto_scale().add_image(finished.nanoseconds_per_pixel);
+	if (finished.images > 0) {
+		simulation_->auto_scale().add_image(
+			finished.cost.nanoseconds_per_pixel);
+		upscale_nanoseconds_ = finished.cost.upscale_nanoseconds;
+	}
 	// Aims for TARGET_RATE, or for what a slower display can show.
 	const double seconds = std::max(interval.count(), 1.0 / TARGET_RATE);
+	const double budget  = std::nano::den * render::GPU_SHARE * seconds;
 	const double scale   = simulation_->auto_scale().choose(
 		{.max_scale     = simulation_->max_render_scale(),
 		 .window_pixels = std::max(1.0, viewport.width() * viewport.height()),
-		 .nanoseconds   = std::nano::den * render::GPU_SHARE * seconds},
+		 // Upscaling comes out of the same time, but must not take it all.
+		 .nanoseconds = std::max(budget - upscale_nanoseconds_, budget / 2.0)},
 		last_uniforms_ && render::same_picture(*last_uniforms_, uniforms));
 	last_uniforms_ = uniforms;
 

@@ -369,14 +369,16 @@ static float3 trace(float3 position, float3 direction,
 	return color;
 }
 
-/// Traces a strip of the image, starting at \p first_row.
+/// Traces a strip of the image, starting at \p first_row. The image fills the
+/// top left corner of \p output.
 kernel void render_black_hole(constant FrameUniforms &frame [[buffer(0)]],
 							  constant uint &first_row [[buffer(1)]],
+							  constant uint2 &image_size [[buffer(2)]],
 							  texture2d<float, access::write> output
 							  [[texture(0)]],
 							  uint2 in_strip [[thread_position_in_grid]]) {
 	const uint2 pixel = uint2(in_strip.x, in_strip.y + first_row);
-	const float2 size = float2(output.get_width(), output.get_height());
+	const float2 size = float2(image_size);
 	// Centre of the pixel, in units of half the height, y upwards.
 	const float2 ndc   = (2.0f * (float2(pixel) + 0.5f) - size) / size.y;
 	const float2 plane = float2(ndc.x, -ndc.y) * frame.camera_position.w;
@@ -407,8 +409,11 @@ vertex ScreenPoint cover_window(uint index [[vertex_id]]) {
 	return point;
 }
 
+/// Shows the top left corner of \p image. \p part holds its size as a fraction,
+/// then the last point to sample.
 fragment float4 show_image(ScreenPoint point [[stage_in]],
+						   constant Float4 &part [[buffer(0)]],
 						   texture2d<float> image [[texture(0)]]) {
 	constexpr sampler bilinear(filter::linear);
-	return image.sample(bilinear, point.uv);
+	return image.sample(bilinear, min(point.uv * part.xy, part.zw));
 }

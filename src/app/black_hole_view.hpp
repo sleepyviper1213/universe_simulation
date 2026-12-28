@@ -50,6 +50,7 @@ private:
 	UnderlayRenderer *renderer_ = nullptr;
 	/// What the last frame showed.
 	std::optional<render::FrameUniforms> last_uniforms_;
+	double upscale_nanoseconds_ = 0.0;
 };
 
 } // namespace universe_simulation::app
