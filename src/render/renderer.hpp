@@ -1,7 +1,6 @@
 #pragma once
 
 #include "core/error/failure.hpp"
-#include "pixel_size.hpp"
 #include "shader_types.h"
 
 #include <chrono>
@@ -25,10 +24,11 @@ using RenderError = Failure<RenderErrorKind>;
 /// The message for \p error; makes RenderError formattable with {fmt}.
 std::string format_as(const RenderError &error);
 
-/// GPU time an image takes.
-struct ImageCost {
-	double nanoseconds_per_pixel; ///< Traced.
-	double upscale_nanoseconds;   ///< To enlarge it; 0 if that is free.
+struct PixelSize {
+	std::uint32_t width;
+	std::uint32_t height;
+
+	friend bool operator==(const PixelSize &, const PixelSize &) = default;
 };
 
 /// How long the display shows a frame.
@@ -68,13 +68,13 @@ public:
 	/// frame. Each call fills only part of the GPU's time, to leave some for
 	/// the desktop, so a large image takes several.
 	/// \return Whether an image was finished since the last call.
-	/// \pre \p size is no larger than \p window, to which the image is
-	/// enlarged, and \p interval is positive.
+	/// \pre \p size is no larger than \p window, over which the image
+	/// is stretched, and \p interval is positive.
 	bool trace(const FrameUniforms &uniforms, PixelSize size, PixelSize window,
 			   DisplayInterval interval);
 
-	/// Of the image finished last.
-	[[nodiscard]] ImageCost cost() const;
+	/// GPU time a pixel took in the image finished last.
+	[[nodiscard]] double nanoseconds_per_pixel() const;
 
 	/// Stretch the image finished last over \p viewport. Does nothing before
 	/// there is one.

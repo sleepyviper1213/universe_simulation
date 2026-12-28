@@ -34,8 +34,8 @@ public:
 	void set_frame(const Frame &frame) { frame_ = frame; }
 
 	struct Finished {
-		int images = 0;
-		render::ImageCost cost{}; ///< Of the last one.
+		int images                   = 0;
+		double nanoseconds_per_pixel = 0.0; ///< Of GPU time, in the last one.
 	};
 
 	/// Images finished since the last call. Call while the GUI thread is

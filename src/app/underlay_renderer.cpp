@@ -72,7 +72,7 @@ void UnderlayRenderer::trace() {
 						 frame_->viewport,
 						 frame_->interval)) {
 		++finished_.images;
-		finished_.cost = renderer_->cost();
+		finished_.nanoseconds_per_pixel = renderer_->nanoseconds_per_pixel();
 	}
 }
 

@@ -3,9 +3,7 @@
 #include "core/config.hpp"
 #include "core/error/verify.hpp"
 #include "frame_uniforms.hpp"
-#include "pixel_size.hpp"
 #include "shader_types.h"
-#include "upscaler.hpp"
 
 #include <Foundation/Foundation.hpp>
 #include <Metal/Metal.hpp>
@@ -38,16 +36,6 @@ constexpr double MAX_STRIPS = 32.0;
 constexpr std::size_t MAX_RUNNING = 2;
 /// Until the first image is measured.
 constexpr double FIRST_GUESS_PER_PIXEL = 5.0;
-constexpr double FIRST_GUESS_UPSCALE   = 1.5e6;
-/// The most that upscaling may take of what tracing the whole window would.
-/// Beyond that, the time is better spent on tracing more pixels.
-constexpr double MAX_UPSCALE_SHARE = 0.1;
-/// Images to judge that by. The first ones take longer.
-constexpr int UPSCALE_TRIAL = 5;
-/// Frames that the window must keep its size before there is an upscaler for
-/// it: making one takes too long to do in every frame of a resize.
-constexpr int SETTLED_FRAMES            = 15;
-constexpr MTL::PixelFormat IMAGE_FORMAT = MTL::PixelFormatRGBA8Unorm;
 
 double pixel_count(PixelSize size) {
 	return static_cast<double>(size.width) * static_cast<double>(size.height);
@@ -138,16 +126,14 @@ struct Renderer::Impl {
 	/// Room for an image of up to the size of the window. A smaller one fills
 	/// the top left corner, so that the render scale can change at no cost.
 	struct Image {
-		NS::SharedPtr<MTL::Texture> traced;
-		NS::SharedPtr<MTL::Texture> upscaled; ///< Null without an upscaler.
+		NS::SharedPtr<MTL::Texture> texture;
 		PixelSize room;
 	};
 
 	/// An image to show.
 	struct Picture {
 		std::shared_ptr<const Image> image;
-		PixelSize size; ///< Of what was traced.
-		bool upscaled;
+		PixelSize size;
 	};
 
 	/// What an image shows, and how large.
@@ -168,27 +154,18 @@ struct Renderer::Impl {
 		std::shared_ptr<const Image> image;
 		PixelSize size{};
 		FrameUniforms uniforms{};
-		/// To use once it is traced, if any. The renderer may have another by
-		/// then, as the window may have another size.
-		std::shared_ptr<const Upscaler> upscaler;
-		bool upscale_submitted         = false;
 		std::uint32_t rows             = 0;   ///< In a strip.
 		double nanoseconds_per_strip   = 0.0; ///< Expected.
 		std::uint32_t strips_submitted = 0;
 		std::uint32_t next_row         = 0;   ///< The first not submitted yet.
-		/// Strips, and the upscaling, that are not finished, whether submitted
-		/// or not.
-		std::atomic<std::uint32_t> parts_left         = 0;
-		std::atomic<std::uint32_t> strips_done        = 0;
-		std::atomic<std::int64_t> gpu_nanoseconds     = 0; ///< Of the strips.
-		std::atomic<std::int64_t> upscale_nanoseconds = 0;
-		std::atomic<bool> upscale_done                = false;
-		std::atomic<bool> failed                      = false;
-
-		[[nodiscard]] bool is_traced() const { return next_row >= size.height; }
+		/// Not finished, whether submitted or not.
+		std::atomic<std::uint32_t> strips_left    = 0;
+		std::atomic<std::uint32_t> strips_done    = 0;
+		std::atomic<std::int64_t> gpu_nanoseconds = 0;
+		std::atomic<bool> failed                  = false;
 
 		[[nodiscard]] bool is_submitted() const {
-			return is_traced() && (!upscaler || upscale_submitted);
+			return next_row >= size.height;
 		}
 	};
 
@@ -199,12 +176,6 @@ struct Renderer::Impl {
 	NS::SharedPtr<MTL::ComputePipelineState> trace_pipeline;
 	NS::SharedPtr<MTL::RenderPipelineState> composite_pipeline;
 
-	std::shared_ptr<const Upscaler> upscaler; ///< Null if there is none (yet).
-	PixelSize window{};
-	int settled_frames  = 0;    ///< For which the window had this size.
-	int upscaled_images = 0;
-	bool upscaling_pays = true; ///< As far as is known.
-
 	/// Every image for the current window. One is free when only this list
 	/// holds it.
 	std::vector<std::shared_ptr<const Image>> images;
@@ -213,7 +184,6 @@ struct Renderer::Impl {
 	std::optional<Subject> newest;              ///< Of the image begun last.
 	double allowance = 0.0; ///< Nanoseconds of GPU time left to fill.
 	double nanoseconds_per_pixel = FIRST_GUESS_PER_PIXEL;
-	double upscale_nanoseconds   = FIRST_GUESS_UPSCALE;
 
 	/**
 	 * Block until the GPU is done with every frame the host committed so far.
@@ -230,80 +200,35 @@ struct Renderer::Impl {
 		last->waitUntilCompleted();
 	}
 
-	/// Null if there is no memory for one.
-	[[nodiscard]] NS::SharedPtr<MTL::Texture>
-	new_texture(PixelSize size, MTL::TextureUsage usage) const {
-		MTL::TextureDescriptor *const descriptor =
-			MTL::TextureDescriptor::texture2DDescriptor(
-				IMAGE_FORMAT, size.width, size.height, false);
-		descriptor->setUsage(usage | MTL::TextureUsageShaderRead);
-		descriptor->setStorageMode(MTL::StorageModePrivate);
-		return NS::TransferPtr(device->newTexture(descriptor));
-	}
-
-	/// Keep the upscaler to the size of the window. Call once a frame.
-	void fit_upscaler(PixelSize size) {
-		settled_frames = size == window ? settled_frames + 1 : 0;
-		window         = size;
-		if (upscaler && upscaler->output() != size) upscaler.reset();
-		// Once: where there is none, there will be none in the next frame.
-		if (settled_frames != SETTLED_FRAMES || !upscaling_pays) return;
-		upscaler = Upscaler::create(device.get(), size);
-		if (!upscaler) {
-			spdlog::debug("no MetalFX: stretching images instead");
-			return;
-		}
-		spdlog::info(
-			"upscaling to {}x{} with MetalFX", size.width, size.height);
-		newest.reset(); // so that a still picture is upscaled too
-	}
-
-	/// Give up upscaling for good if it costs more than it is worth. Both costs
-	/// are of the same image, so the speed the GPU runs at does not matter.
-	void judge_upscaling() {
-		const double share =
-			upscale_nanoseconds / (nanoseconds_per_pixel * pixel_count(window));
-		upscaling_pays = share <= MAX_UPSCALE_SHARE;
-		spdlog::info("MetalFX takes {:.0f}% of the time to trace the whole "
-					 "window: {}",
-					 share * 100.0,
-					 upscaling_pays ? "worth it" : "tracing more instead");
-		if (!upscaling_pays) upscaler.reset();
-	}
-
-	/// An image for the window that neither a trace nor the window uses. Null
-	/// if there is no memory for one.
-	std::shared_ptr<const Image> free_image() {
-		const bool upscaled = upscaler != nullptr;
+	/// An image for \p window that neither a trace nor the window uses. Null if
+	/// there is no memory for one.
+	std::shared_ptr<const Image> free_image(PixelSize window) {
 		// Whoever else holds one keeps it alive.
-		std::erase_if(images, [&](const auto &image) {
-			return image->room != window ||
-				   static_cast<bool>(image->upscaled) != upscaled;
-		});
+		std::erase_if(images,
+					  [&](const auto &image) { return image->room != window; });
 		// Only this thread hands out references, so a count of one stays one.
 		const auto free = std::ranges::find_if(
 			images, [](const auto &image) { return image.use_count() == 1; });
 		if (free != images.end()) return *free;
 
-		Image image{
-			.traced = new_texture(window,
-								  MTL::TextureUsageShaderWrite |
-									  (upscaled ? upscaler->input_usage() : 0)),
-			.upscaled = {},
-			.room     = window};
-		if (upscaled)
-			image.upscaled = new_texture(window, upscaler->output_usage());
-		if (!image.traced || (upscaled && !image.upscaled)) return nullptr;
+		MTL::TextureDescriptor *const descriptor =
+			MTL::TextureDescriptor::texture2DDescriptor(
+				MTL::PixelFormatRGBA8Unorm, window.width, window.height, false);
+		descriptor->setUsage(MTL::TextureUsageShaderRead |
+							 MTL::TextureUsageShaderWrite);
+		descriptor->setStorageMode(MTL::StorageModePrivate);
+		auto texture = NS::TransferPtr(device->newTexture(descriptor));
+		if (!texture) return nullptr;
 		spdlog::debug("new image, {}x{}", window.width, window.height);
-		return images.emplace_back(
-			std::make_shared<const Image>(std::move(image)));
+		return images.emplace_back(std::make_shared<const Image>(
+			Image{.texture = std::move(texture), .room = window}));
 	}
 
 	/// Take over the traces that the GPU is done with.
 	/// \return Whether there is a new image to show.
 	bool collect() {
 		bool any = false;
-		while (!running.empty() && running.front()->parts_left.load(
+		while (!running.empty() && running.front()->strips_left.load(
 									   std::memory_order_acquire) == 0) {
 			const std::shared_ptr<Trace> done = running.front();
 			running.pop_front();
@@ -315,19 +240,10 @@ struct Renderer::Impl {
 			const auto nanoseconds =
 				static_cast<double>(done->gpu_nanoseconds.load());
 			nanoseconds_per_pixel = nanoseconds / pixel_count(done->size);
-			finished = Picture{.image    = done->image,
-							   .size     = done->size,
-							   .upscaled = done->upscaler != nullptr};
-			if (done->upscaler)
-				upscale_nanoseconds =
-					static_cast<double>(done->upscale_nanoseconds.load());
-			if (done->upscaler && ++upscaled_images == UPSCALE_TRIAL)
-				judge_upscaling();
-			any = true;
-			spdlog::trace(
-				"image finished, {:.1f} ms of GPU time and {:.1f} to upscale",
-				nanoseconds * 1e-6,
-				static_cast<double>(done->upscale_nanoseconds.load()) * 1e-6);
+			finished = Picture{.image = done->image, .size = done->size};
+			any      = true;
+			spdlog::trace("image finished, {:.1f} ms of GPU time",
+						  nanoseconds * 1e-6);
 		}
 		return any;
 	}
@@ -355,24 +271,20 @@ struct Renderer::Impl {
 	/// \return Whether there was memory for one.
 	bool start(const Subject &subject) {
 		const PixelSize size = subject.size;
-		auto image           = free_image();
+		auto image           = free_image(subject.window);
 		if (!image) {
 			spdlog::error(
 				"no memory for an image of {}x{}", size.width, size.height);
 			return false;
 		}
-		const auto trace = std::make_shared<Trace>();
-		// One of the full size has nothing to gain.
-		if (image->upscaled && size != window) trace->upscaler = upscaler;
-		trace->image    = std::move(image);
-		trace->size     = size;
-		trace->uniforms = subject.uniforms;
-		trace->rows     = rows_per_strip(size, group_height());
-		const std::uint32_t strips =
-			(size.height + trace->rows - 1) / trace->rows;
-		trace->parts_left = strips + (trace->upscaler ? 1 : 0);
+		const auto trace   = std::make_shared<Trace>();
+		trace->image       = std::move(image);
+		trace->size        = size;
+		trace->uniforms    = subject.uniforms;
+		trace->rows        = rows_per_strip(size, group_height());
+		trace->strips_left = (size.height + trace->rows - 1) / trace->rows;
 		trace->nanoseconds_per_strip =
-			nanoseconds_per_pixel * pixel_count(size) / strips;
+			nanoseconds_per_pixel * pixel_count(size) / trace->strips_left;
 		running.push_back(trace);
 		newest = subject;
 		return true;
@@ -392,7 +304,7 @@ struct Renderer::Impl {
 		encoder->setBytes(&trace->uniforms, sizeof trace->uniforms, 0);
 		encoder->setBytes(&first, sizeof first, 1);
 		encoder->setBytes(&size, sizeof size, 2);
-		encoder->setTexture(trace->image->traced.get(), 0);
+		encoder->setTexture(trace->image->texture.get(), 0);
 		encoder->dispatchThreads(
 			MTL::Size::Make(
 				size.width, std::min(trace->rows, size.height - first), 1),
@@ -407,26 +319,7 @@ struct Renderer::Impl {
 				(done->GPUEndTime() - done->GPUStartTime()) * 1e9);
 			++trace->strips_done;
 			// Last: collect() reads the others once this is zero.
-			trace->parts_left.fetch_sub(1, std::memory_order_release);
-		});
-		buffer->commit();
-	}
-
-	/// Have the GPU enlarge the image of \p trace, after its strips.
-	void submit_upscale(const std::shared_ptr<Trace> &trace) {
-		MTL::CommandBuffer *const buffer = trace_queue->commandBuffer();
-		trace->upscaler->encode(buffer,
-								trace->image->traced.get(),
-								trace->size,
-								trace->image->upscaled.get());
-		trace->upscale_submitted = true;
-		buffer->addCompletedHandler([trace](MTL::CommandBuffer *done) {
-			if (done->status() == MTL::CommandBufferStatusError)
-				trace->failed = true;
-			trace->upscale_nanoseconds = static_cast<std::int64_t>(
-				(done->GPUEndTime() - done->GPUStartTime()) * 1e9);
-			trace->upscale_done = true;
-			trace->parts_left.fetch_sub(1, std::memory_order_release);
+			trace->strips_left.fetch_sub(1, std::memory_order_release);
 		});
 		buffer->commit();
 	}
@@ -434,12 +327,9 @@ struct Renderer::Impl {
 	/// GPU time that what was submitted and is not finished should still take.
 	[[nodiscard]] double backlog_nanoseconds() const {
 		double sum = 0.0;
-		for (const auto &trace : running) {
+		for (const auto &trace : running)
 			sum += trace->nanoseconds_per_strip *
 				   (trace->strips_submitted - trace->strips_done);
-			if (trace->upscale_submitted && !trace->upscale_done)
-				sum += upscale_nanoseconds;
-		}
 		return sum;
 	}
 
@@ -461,14 +351,10 @@ struct Renderer::Impl {
 					return;
 			}
 			const std::shared_ptr<Trace> &trace = running.back();
-			// A part longer than the share gets a frame to itself.
-			const double cost =
-				std::min(trace->is_traced() ? upscale_nanoseconds
-											: trace->nanoseconds_per_strip,
-						 share);
+			// A strip longer than the share gets a frame to itself.
+			const double cost = std::min(trace->nanoseconds_per_strip, share);
 			if (cost > room) return;
-			if (trace->is_traced()) submit_upscale(trace);
-			else submit_strip(trace);
+			submit_strip(trace);
 			room -= cost;
 			allowance -= cost;
 		}
@@ -534,17 +420,14 @@ bool Renderer::trace(const FrameUniforms &uniforms, PixelSize size,
 	UNIVERSE_SIMULATION_VERIFY(interval.count() > 0.0);
 	const auto pool     = make_pool();
 	const bool finished = impl_->collect();
-	impl_->fit_upscaler(window);
 	impl_->submit({.uniforms = uniforms, .size = size, .window = window},
 				  interval);
 	return finished;
 }
 
-ImageCost Renderer::cost() const {
+double Renderer::nanoseconds_per_pixel() const {
 	UNIVERSE_SIMULATION_VERIFY(impl_ != nullptr, "moved from");
-	return {.nanoseconds_per_pixel = impl_->nanoseconds_per_pixel,
-			.upscale_nanoseconds =
-				impl_->upscaler ? impl_->upscale_nanoseconds : 0.0};
+	return impl_->nanoseconds_per_pixel;
 }
 
 void Renderer::composite(void *command_buffer, void *encoder,
@@ -567,11 +450,8 @@ void Renderer::composite(void *command_buffer, void *encoder,
 					   .zfar    = 1.0});
 	pass->setRenderPipelineState(impl_->composite_pipeline.get());
 	const Impl::Picture &picture = *impl_->finished;
-	const Impl::Image &image     = *picture.image;
-	pass->setFragmentTexture(
-		picture.upscaled ? image.upscaled.get() : image.traced.get(), 0);
-	const Float4 part =
-		filled_part(picture.upscaled ? image.room : picture.size, image.room);
+	const Float4 part = filled_part(picture.size, picture.image->room);
+	pass->setFragmentTexture(picture.image->texture.get(), 0);
 	pass->setFragmentBytes(&part, sizeof part, 0);
 	pass->drawPrimitives(
 		MTL::PrimitiveTypeTriangle, NS::UInteger{0}, NS::UInteger{3});
