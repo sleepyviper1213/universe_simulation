@@ -22,8 +22,9 @@ struct Settings {
 	/// The axis is that of the disk, and both turn the same way.
 	physics::Spin spin{0.0};
 	physics::Radius disk_outer_radius = 22.0 * physics::geometric_length;
-	/// Of the hottest ring. Chosen for looks: the disk of a real stellar black
-	/// hole shines in X-rays.
+	/// Of the hottest ring if the hole did not rotate. With spin the disk gets
+	/// closer in and hotter there, and gives off as much light in all. Chosen
+	/// for looks: the disk of a real stellar black hole shines in X-rays.
 	physics::Temperature disk_temperature{4500.0, mp_units::si::kelvin};
 	/// Doppler shift, gravitational redshift and the beaming they cause.
 	bool relativistic_shift = true;

@@ -21,7 +21,9 @@ constant float MAX_ROTATING_INVERSE_RADIUS_STEP = 0.08f;
 
 constant float HORIZON_RADIUS       = 2.0f;
 constant float PHOTON_SPHERE_RADIUS = 3.0f;
-constant int MAX_STEPS              = 200;
+/// Of the disk around a hole that does not rotate.
+constant float STILL_INNER_RADIUS = 6.0f;
+constant int MAX_STEPS            = 200;
 
 /// Radius of a star, in radians.
 constant float STAR_RADIUS = 0.0011f;
@@ -373,11 +375,16 @@ static float disk_turbulence(float radius, float angle, float angular_velocity,
 	return 2.0f * density;
 }
 
-/// Temperature of a Shakura-Sunyaev disk with no torque at its inner edge, as a
-/// fraction of its peak, which it reaches at 49/36 of the inner radius.
+/// Temperature of a Shakura-Sunyaev disk with no torque at its inner edge. It
+/// peaks at 49/36 of the inner radius, and is given as a fraction of the peak
+/// around a hole that does not rotate.
 static float disk_temperature(float radius, float inner_radius) {
 	const float x = inner_radius / radius;
-	return pow(x, 0.75f) * pow(max(1.0f - sqrt(x), 0.0f), 0.25f) / 0.48797f;
+	// The disk shines with T^4 over an area that goes with the square of its
+	// inner radius. So this keeps the light of the whole disk the same.
+	const float peak = sqrt(STILL_INNER_RADIUS / inner_radius);
+	return peak * pow(x, 0.75f) * pow(max(1.0f - sqrt(x), 0.0f), 0.25f) /
+		   0.48797f;
 }
 
 /**

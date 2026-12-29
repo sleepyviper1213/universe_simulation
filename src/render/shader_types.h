@@ -30,7 +30,8 @@ struct FrameUniforms {
 	Float4 camera_right;
 	Float4 camera_up;
 	Float4 camera_forward;
-	/// Inner radius, outer radius, peak temperature (K), turbulence phase.
+	/// Inner radius, outer radius, peak temperature without spin (K),
+	/// turbulence phase.
 	Float4 disk;
 	/// Exposure, whether to apply the relativistic shift (0 or 1), spin of the
 	/// hole, 1/r of the closest orbit of light.
