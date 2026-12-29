@@ -1,0 +1,218 @@
+#include "rotating_photon.hpp"
+
+#include "core/error/verify.hpp"
+#include "photon.hpp"
+#include "rotating_black_hole.hpp"
+#include "runge_kutta.hpp"
+#include "units.hpp"
+#include "vec3.hpp"
+
+#include <Eigen/Core>
+#include <Eigen/Geometry>
+#include <Eigen/LU> // inverse()
+#include <mp-units/framework.h>
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
+namespace universe_simulation::physics {
+namespace {
+using Eigen::AngleAxisd;
+using Eigen::Quaterniond;
+using Eigen::Vector3d;
+
+// In here G = c = M = 1, and z is the axis of rotation: the custom in the
+// literature, and what the formulas below are written for.
+//
+// The path is integrated in ingoing Kerr-Schild coordinates, which are regular
+// at the horizon and on the axis. The metric there is that of flat space plus
+// f l l, l being a null vector, and light follows the Hamiltonian
+// H = (p^2 - E^2 - f (E + l.p)^2) / 2 = 0.
+//
+// Light followed backwards in time around a hole is light followed forwards
+// around one that rotates the other way. That one is what is computed, as light
+// can cross the horizon only forwards in time. Its spin is `a`.
+
+constexpr int MAX_STEPS = 100'000;
+/// How far from 1 the length of a direction may be: well above rounding.
+constexpr double LENGTH_TOLERANCE = 1e-6;
+/// On the axis phi has no meaning, so stay off it by a hair.
+constexpr double MIN_THETA = 1e-9;
+
+/// From the axes of the caller, where the hole rotates about y.
+Quaterniond to_axis_z() {
+	return Quaterniond::FromTwoVectors(Vector3d::UnitY(), Vector3d::UnitZ());
+}
+
+/// Turns z into the direction with the angles \p theta and \p phi, x into that
+/// in which theta grows, and y into that in which phi does.
+Quaterniond turn_to(double theta, double phi) {
+	return AngleAxisd(phi, Vector3d::UnitZ()) *
+		   AngleAxisd(theta, Vector3d::UnitY());
+}
+
+double theta_of(const Vector3d &x) {
+	return std::atan2(x.head<2>().norm(), x.z());
+}
+
+double phi_of(const Vector3d &x) { return std::atan2(x.y(), x.x()); }
+
+/// The Boyer-Lindquist r of a place in Kerr-Schild coordinates.
+double radius_at(const Vector3d &x, double a) {
+	const double w = 0.5 * (x.squaredNorm() - a * a);
+	return std::sqrt(w + std::hypot(w, a * x.z()));
+}
+
+/// Kerr-Schild less Boyer-Lindquist phi. Goes to 0 far away.
+double phi_offset(double radius, double a) {
+	const double root = std::sqrt((1.0 - a) * (1.0 + a));
+	return a / (2.0 * root) *
+		   std::log((radius - 1.0 - root) / (radius - 1.0 + root));
+}
+
+struct Photon {
+	Vector3d position;
+	Vector3d momentum; ///< Covariant.
+};
+
+struct PhotonSlope {
+	Vector3d position;
+	Vector3d momentum;
+
+	friend PhotonSlope operator+(const PhotonSlope &a, const PhotonSlope &b) {
+		return {.position = a.position + b.position,
+				.momentum = a.momentum + b.momentum};
+	}
+
+	friend PhotonSlope operator*(const PhotonSlope &slope, double factor) {
+		return {.position = slope.position * factor,
+				.momentum = slope.momentum * factor};
+	}
+
+	[[nodiscard]] Photon applied_to(const Photon &photon, double step) const {
+		return {.position = photon.position + position * step,
+				.momentum = photon.momentum + momentum * step};
+	}
+};
+
+/// Hamilton's equations. The energy is that of light with energy 1 far away.
+PhotonSlope slope_at(const Photon &photon, double a) {
+	const Vector3d &x         = photon.position;
+	const Vector3d &p         = photon.momentum;
+	const Vector3d axis       = Vector3d::UnitZ();
+	const double r            = radius_at(x, a);
+	const double r2           = r * r;
+	const double a2           = a * a;
+	const double q            = r2 + a2;
+	const double d            = r2 * r2 + a2 * x.z() * x.z();
+	const Vector3d r_gradient = (r2 * x + a2 * x.z() * axis) * (r / d);
+
+	const double f = 2.0 * r2 * r / d;
+	const Vector3d f_gradient =
+		r_gradient * (f * (3.0 / r - 4.0 * r2 * r / d)) -
+		axis * (f * 2.0 * a2 * x.z() / d);
+
+	const Vector3d l = (r * x + a * x.cross(axis) + a2 * x.z() / r * axis) / q;
+	const double lp  = l.dot(p);
+	// Of l.p, at constant p.
+	const Vector3d lp_gradient =
+		r_gradient * ((x.dot(p) - a2 * x.z() * p.z() / r2 - 2.0 * r * lp) / q) +
+		(r * p + a * axis.cross(p) + a2 * p.z() / r * axis) / q;
+
+	const double s = 1.0 + lp;
+	return {.position = p - l * (f * s),
+			.momentum = f_gradient * (0.5 * s * s) + lp_gradient * (f * s)};
+}
+
+/// The light that leaves an observer at rest along \p direction.
+Photon launch(const Vector3d &position, const Vector3d &direction, double a) {
+	const double r = position.norm();
+	const double theta =
+		std::clamp(theta_of(position), MIN_THETA, std::numbers::pi - MIN_THETA);
+	const double phi    = phi_of(position);
+	const double cosine = std::cos(theta);
+	const double sine   = std::sin(theta);
+	const double sigma  = r * r + a * a * cosine * cosine;
+	const double delta  = r * r - 2.0 * r + a * a;
+	const double rate   = 1.0 - 2.0 * r / sigma; // of clocks at rest, squared
+	UNIVERSE_SIMULATION_VERIFY(rate > 0.0 && delta > 0.0,
+							   "nothing rests inside the ergosphere");
+
+	// Vectors here have their components along theta, phi and r, in that order.
+	const Vector3d local = turn_to(theta, phi).conjugate() * direction;
+
+	// Covariant momentum in Boyer-Lindquist coordinates, over the energy far
+	// away: the observer's rulers and clock, and how the hole drags them.
+	const Vector3d rulers(std::sqrt(sigma / rate),
+						  std::sqrt(delta) * sine / rate,
+						  std::sqrt(sigma / (delta * rate)));
+	const Vector3d drag =
+		Vector3d::UnitY() * (2.0 * a * r * sine * sine / (sigma * rate));
+	Vector3d momentum = rulers.asDiagonal() * local - drag;
+	// Then in Kerr-Schild ones, whose t and phi depend on r.
+	momentum += Vector3d::UnitZ() * ((2.0 * r - a * momentum.y()) / delta);
+
+	// The place, and how it changes with the coordinates.
+	const Vector3d place(r * sine, a * sine, r * cosine);
+	Eigen::Matrix3d change;
+	change.col(0) = Vector3d(r * cosine, a * cosine, -r * sine);
+	change.col(1) = Vector3d::UnitZ().cross(place);
+	change.col(2) = Vector3d(sine, 0.0, cosine);
+	momentum      = change.transpose().inverse() * momentum;
+
+	const AngleAxisd turn(phi + phi_offset(r, a), Vector3d::UnitZ());
+	return {.position = turn * place, .momentum = turn * momentum};
+}
+
+/// The result as the caller knows it.
+PhotonPath finish(PhotonFate fate, const Photon &photon, double a) {
+	const double r         = radius_at(photon.position, a);
+	const Vector3d tangent = slope_at(photon, a).position;
+	// Inside the horizon phi has no counterpart outside. Leave it as it is.
+	const double offset =
+		std::atan2(a, r) +
+		(fate == PhotonFate::Captured ? 0.0 : phi_offset(r, a));
+	const double theta =
+		std::acos(std::clamp(photon.position.z() / r, -1.0, 1.0));
+	const Quaterniond to_caller = to_axis_z().conjugate();
+	const Vector3d position = to_caller *
+							  turn_to(theta, phi_of(photon.position) - offset) *
+							  Vector3d::UnitZ() * r;
+	const Vector3d end_tangent =
+		to_caller * AngleAxisd(-offset, Vector3d::UnitZ()) * tangent;
+	return {.fate = fate,
+			.end = {.position = hole_centre + Vec3(position) * geometric_length,
+					.tangent  = Vec3(end_tangent) * mp_units::one}};
+}
+} // namespace
+
+PhotonPath trace_rotating_photon(Spin spin, const Position &position,
+								 const Direction &direction,
+								 Radius escape_radius, double relative_step) {
+	UNIVERSE_SIMULATION_VERIFY(std::abs(to_eigen(direction).norm() - 1.0) <
+								   LENGTH_TOLERANCE,
+							   "a direction has length 1");
+	UNIVERSE_SIMULATION_VERIFY(escape_radius > horizon_radius(spin));
+	UNIVERSE_SIMULATION_VERIFY(relative_step > 0.0);
+	const double a       = -spin.value();
+	const double horizon = in_gravitational_radii(horizon_radius(spin));
+	const double escape  = in_gravitational_radii(escape_radius);
+
+	Photon photon = launch(
+		to_axis_z() * to_eigen(position), to_axis_z() * to_eigen(direction), a);
+	for (int i = 0; i < MAX_STEPS; ++i) {
+		const double r = radius_at(photon.position, a);
+		if (r <= horizon) return finish(PhotonFate::Captured, photon, a);
+		const Vector3d tangent = slope_at(photon, a).position;
+		if (r >= escape && photon.position.dot(tangent) > 0.0)
+			return finish(PhotonFate::Escaped, photon, a);
+		// Close to a fast hole the tangent gets much longer than 1.
+		const double step = relative_step * r / tangent.norm();
+		photon            = rk4_step(
+			photon, step, [a](const Photon &at) { return slope_at(at, a); });
+	}
+	return finish(PhotonFate::Undecided, photon, a);
+}
+
+} // namespace universe_simulation::physics

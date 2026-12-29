@@ -36,6 +36,9 @@ public:
 
 	[[nodiscard]] double z() const { return value_.z(); }
 
+	/// See to_eigen().
+	[[nodiscard]] const Eigen::Vector3d &eigen() const { return value_; }
+
 	/// The name mp-units looks for in a vector.
 	[[nodiscard]] double magnitude() const { return value_.norm(); }
 
@@ -139,6 +142,17 @@ normalize(const mp_units::quantity<Reference, Vec3> &v) {
 /// \pre The numbers are those of a vector of length 1.
 [[nodiscard]] inline Direction make_direction(double x, double y, double z) {
 	return {Vec3(x, y, z), mp_units::one};
+}
+
+/// For code without units: the bare numbers, in units of geometric_length.
+[[nodiscard]] inline Eigen::Vector3d to_eigen(const Position &position) {
+	return (position - hole_centre)
+		.numerical_value_in(geometric_length)
+		.eigen();
+}
+
+[[nodiscard]] inline Eigen::Vector3d to_eigen(const Direction &direction) {
+	return direction.numerical_value_in(mp_units::one).eigen();
 }
 
 /// The place at \p radius from the hole, in \p direction from its centre.
