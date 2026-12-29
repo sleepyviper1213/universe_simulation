@@ -223,6 +223,14 @@ Pane {
                 font.bold: true
             }
             Figure {
+                label: qsTr("Render scale")
+                value: root.simulation.figures.renderScale
+            }
+            Figure {
+                label: qsTr("Frame rate")
+                value: root.simulation.figures.frameRate
+            }
+            Figure {
                 label: qsTr("Event horizon")
                 value: root.simulation.figures.horizon
             }
@@ -265,14 +273,6 @@ Pane {
             Figure {
                 label: qsTr("Shadow width")
                 value: root.simulation.figures.shadowWidth
-            }
-            Figure {
-                label: qsTr("Render scale")
-                value: root.simulation.figures.renderScale
-            }
-            Figure {
-                label: qsTr("Frame rate")
-                value: root.simulation.figures.frameRate
             }
         }
     }
