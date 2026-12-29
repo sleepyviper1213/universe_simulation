@@ -1,7 +1,7 @@
 #include "scene.hpp"
 
 #include "core/error/verify.hpp"
-#include "physics/black_hole.hpp"
+#include "physics/rotating_black_hole.hpp"
 #include "physics/units.hpp"
 
 #include <mp-units/systems/si.h>
@@ -13,7 +13,9 @@ void Scene::advance(physics::WallTime elapsed) {
 	if (settings.paused) return;
 	const physics::CoordinateTime step = elapsed * settings.time_rate;
 	time += step;
-	camera_time += physics::elapsed_at_rest(camera.distance(), step);
+	camera_time +=
+		physics::clock_rate_at_rest(settings.spin, camera.frame().position) *
+		step;
 }
 
 } // namespace universe_simulation::scene

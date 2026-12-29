@@ -76,19 +76,26 @@ Pane {
                 Layout.fillWidth: true
 
                 Repeater {
-                    // Black holes with a measured mass, in solar masses.
+                    // Black holes with a measured mass, in solar masses. The
+                    // spin of Cygnus X-1 is above 0.9985 (Zhao et al. 2021), so
+                    // it gets the most that the slider allows. For the others
+                    // it is one estimate among several (Daly 2019, Daly et al.
+                    // 2024).
                     model: [
                         {
                             name: "Cygnus X-1",
-                            mass: 21
+                            mass: 21,
+                            spin: 0.998
                         },
                         {
                             name: "Sgr A*",
-                            mass: 4.3e6
+                            mass: 4.3e6,
+                            spin: 0.9
                         },
                         {
                             name: "M87*",
-                            mass: 6.5e9
+                            mass: 6.5e9,
+                            spin: 0.998
                         }
                     ]
 
@@ -100,6 +107,7 @@ Pane {
                         highlighted: root.chosen === modelData.name
                         onClicked: {
                             root.simulation.mass = modelData.mass;
+                            root.simulation.spin = modelData.spin;
                             root.chosen = modelData.name;
                         }
                     }
@@ -114,6 +122,18 @@ Pane {
                 value: root.simulation.mass
                 onMoved: value => {
                     root.simulation.mass = value;
+                    root.chosen = "";
+                }
+            }
+            SettingSlider {
+                label: qsTr("Spin")
+                valueText: value.toFixed(3)
+                from: 0
+                // About the fastest that a hole fed by a disk gets (Thorne 1974).
+                to: 0.998
+                value: root.simulation.spin
+                onMoved: value => {
+                    root.simulation.spin = value;
                     root.chosen = "";
                 }
             }
@@ -203,12 +223,12 @@ Pane {
                 font.bold: true
             }
             Figure {
-                label: qsTr("Schwarzschild radius Rₛ")
+                label: qsTr("Event horizon")
                 value: root.simulation.figures.horizon
             }
             Figure {
-                label: qsTr("Photon sphere")
-                value: root.simulation.figures.photonSphere
+                label: qsTr("Closest light orbit")
+                value: root.simulation.figures.lightOrbit
             }
             Figure {
                 label: qsTr("Innermost stable orbit")
@@ -243,8 +263,8 @@ Pane {
                 value: root.simulation.figures.lightEnergy
             }
             Figure {
-                label: qsTr("Shadow diameter")
-                value: root.simulation.figures.shadowDiameter
+                label: qsTr("Shadow width")
+                value: root.simulation.figures.shadowWidth
             }
             Figure {
                 label: qsTr("Render scale")

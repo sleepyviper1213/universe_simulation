@@ -17,7 +17,7 @@ struct Figures {
 	Q_GADGET
 	QML_ANONYMOUS
 	Q_PROPERTY(QString horizon MEMBER horizon)
-	Q_PROPERTY(QString photonSphere MEMBER photon_sphere)
+	Q_PROPERTY(QString lightOrbit MEMBER light_orbit)
 	Q_PROPERTY(QString isco MEMBER isco)
 	Q_PROPERTY(QString iscoPeriod MEMBER isco_period)
 	Q_PROPERTY(QString cameraDistance MEMBER camera_distance)
@@ -26,13 +26,13 @@ struct Figures {
 	Q_PROPERTY(QString cameraTime MEMBER camera_time)
 	Q_PROPERTY(QString rocheLimit MEMBER roche_limit)
 	Q_PROPERTY(QString lightEnergy MEMBER light_energy)
-	Q_PROPERTY(QString shadowDiameter MEMBER shadow_diameter)
+	Q_PROPERTY(QString shadowWidth MEMBER shadow_width)
 	Q_PROPERTY(QString renderScale MEMBER render_scale)
 	Q_PROPERTY(QString frameRate MEMBER frame_rate)
 
 public:
 	QString horizon;
-	QString photon_sphere;
+	QString light_orbit;
 	QString isco;
 	QString isco_period;
 	QString camera_distance;
@@ -41,7 +41,7 @@ public:
 	QString camera_time;
 	QString roche_limit;
 	QString light_energy;
-	QString shadow_diameter;
+	QString shadow_width;
 	QString render_scale;
 	QString frame_rate;
 };
@@ -57,6 +57,8 @@ class Simulation : public QObject {
 	QML_ELEMENT
 	/// Solar masses.
 	Q_PROPERTY(double mass READ mass WRITE set_mass NOTIFY settings_changed)
+	/// Of the hole, from 0 to below 1: see physics::Spin.
+	Q_PROPERTY(double spin READ spin WRITE set_spin NOTIFY settings_changed)
 	/// GM/c^2.
 	Q_PROPERTY(double diskRadius READ disk_radius WRITE set_disk_radius NOTIFY
 				   settings_changed)
@@ -107,6 +109,8 @@ public:
 
 	[[nodiscard]] double mass() const;
 	void set_mass(double solar_masses);
+	[[nodiscard]] double spin() const;
+	void set_spin(double value);
 	[[nodiscard]] double disk_radius() const;
 	void set_disk_radius(double gravitational_radii);
 	[[nodiscard]] double disk_temperature() const;

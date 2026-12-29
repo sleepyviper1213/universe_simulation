@@ -2,6 +2,7 @@
 
 #include "physics/black_hole.hpp"
 #include "physics/units.hpp"
+#include "physics/vec3.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -9,6 +10,7 @@
 #include <mp-units/systems/si.h>
 
 #include <cmath>
+#include <numbers>
 
 using Catch::Matchers::WithinAbs;
 using Catch::Matchers::WithinRel;
@@ -128,4 +130,34 @@ TEST_CASE("A circular orbit has the least energy at the innermost stable one",
 	const double least = orbital_energy(spin, sense, isco);
 	CHECK(orbital_energy(spin, sense, 0.99 * isco) > least);
 	CHECK(orbital_energy(spin, sense, 1.01 * isco) > least);
+}
+
+TEST_CASE("Orbits with and against the spin take different times",
+		  "[rotating_black_hole]") {
+	const auto period = [](OrbitSense sense) {
+		return physics::orbital_period(
+				   Spin{0.9}, sense, 10.0 * geometric_length)
+			.numerical_value_in(physics::geometric_time);
+	};
+	// By 4 pi a at any radius: the hole drags them along.
+	CHECK_THAT(period(OrbitSense::Prograde) - period(OrbitSense::Retrograde),
+			   WithinRel(4.0 * std::numbers::pi * 0.9, 1e-12));
+}
+
+TEST_CASE("A clock at rest notices the spin only off the equator",
+		  "[rotating_black_hole]") {
+	const auto rate = [](double spin, double x, double y) {
+		return physics::clock_rate_at_rest(
+				   Spin{spin},
+				   physics::position_at(5.0 * geometric_length,
+										physics::make_direction(x, y, 0.0)))
+			.numerical_value_in(mp_units::one);
+	};
+	const double still = physics::clock_rate_at_rest(5.0 * geometric_length)
+							 .numerical_value_in(mp_units::one);
+	CHECK_THAT(rate(0.0, 0.6, 0.8), WithinRel(still, 1e-12));
+	CHECK_THAT(rate(0.9, 1.0, 0.0), WithinRel(still, 1e-12));
+	// On the axis, 1 - 2 r / (r^2 + a^2).
+	CHECK_THAT(rate(0.9, 0.0, 1.0),
+			   WithinRel(std::sqrt(1.0 - 10.0 / 25.81), 1e-12));
 }

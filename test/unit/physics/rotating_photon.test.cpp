@@ -1,5 +1,6 @@
 #include "physics/rotating_photon.hpp"
 
+#include "physics/black_hole.hpp"
 #include "physics/photon.hpp"
 #include "physics/rotating_black_hole.hpp"
 #include "physics/units.hpp"
@@ -8,6 +9,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include <mp-units/systems/si.h>
 
 #include <cmath>
 #include <numbers>
@@ -181,4 +183,44 @@ TEST_CASE("Shorter steps hardly change a path", "[rotating_photon]") {
 	CHECK_THAT(norm(coarse.end.tangent - fine.end.tangent)
 				   .numerical_value_in(mp_units::one),
 			   WithinAbs(0.0, 1e-5));
+}
+
+TEST_CASE("The width of the shadow is that of the light that is captured",
+		  "[rotating_photon]") {
+	const Spin spin{GENERATE(0.0, 0.5, 0.998)};
+	const double radius = GENERATE(5.0, 40.0);
+	const double height = GENERATE(0.0, 0.6, 1.0);
+	CAPTURE(spin.value(), radius, height);
+	const double side   = std::sqrt(1.0 - height * height);
+	const auto position = physics::position_at(
+		radius * geometric_length, physics::make_direction(side, height, 0.0));
+	const auto edge = [&](double sign) {
+		return shadow_edge(0.0, pi / 2.0, [&](double angle) {
+			return physics::trace_rotating_photon(
+				spin,
+				position,
+				physics::make_direction(-std::cos(angle) * side,
+										-std::cos(angle) * height,
+										sign * std::sin(angle)),
+				10.0 * geometric_length);
+		});
+	};
+	CHECK_THAT(physics::shadow_width(
+				   spin, position, physics::make_direction(0.0, 0.0, 1.0))
+				   .numerical_value_in(mp_units::si::radian),
+			   WithinAbs(edge(1.0) + edge(-1.0), 1e-5));
+}
+
+TEST_CASE("Without spin the shadow is as wide as a Schwarzschild one",
+		  "[rotating_photon]") {
+	const auto radius = GENERATE(4.0, 40.0, 200.0) * geometric_length;
+	CHECK_THAT(physics::shadow_width(
+				   Spin{0.0},
+				   physics::position_at(radius,
+										physics::make_direction(0.6, 0.8, 0.0)),
+				   physics::make_direction(0.0, 0.0, 1.0))
+				   .numerical_value_in(mp_units::si::radian),
+			   WithinAbs(2.0 * physics::shadow_angular_radius(radius)
+								   .numerical_value_in(mp_units::si::radian),
+						 1e-7));
 }

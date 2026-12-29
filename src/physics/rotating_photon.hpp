@@ -34,4 +34,15 @@ PhotonPath trace_rotating_photon(Spin spin, const Position &position,
 								 Radius escape_radius,
 								 double relative_step = 0.01);
 
+/**
+ * \brief How wide the shadow is for an observer at rest at \p position: the
+ * angle between its two edges, on a line through the centre of the hole.
+ * \param across Direction of that line. The shadow of a rotating hole is not
+ * round, and is off centre.
+ * \pre \p position is outside every light orbit: 4 GM/c^2 is far enough.
+ * \p across has length 1 and is perpendicular to the line of sight.
+ */
+Angle shadow_width(Spin spin, const Position &position,
+				   const Direction &across);
+
 } // namespace universe_simulation::physics

@@ -4,6 +4,8 @@
 #include "physics/black_hole.hpp"
 #include "physics/photon.hpp"
 #include "physics/roche.hpp"
+#include "physics/rotating_black_hole.hpp"
+#include "physics/rotating_photon.hpp"
 #include "physics/units.hpp"
 #include "render/shader_types.h"
 #include "scene/auto_scale.hpp"
@@ -122,6 +124,7 @@ void Simulation::log_changes() {
 	log("mass (solar masses)",
 		logged_.mass.numerical_value_in(M_SUN),
 		now.mass.numerical_value_in(M_SUN));
+	log("spin", logged_.spin.value(), now.spin.value());
 	log("disk radius (GM/c²)",
 		physics::in_gravitational_radii(logged_.disk_outer_radius),
 		physics::in_gravitational_radii(now.disk_outer_radius));
@@ -164,6 +167,12 @@ double Simulation::mass() const {
 void Simulation::set_mass(double solar_masses) {
 	UNIVERSE_SIMULATION_VERIFY(solar_masses > 0.0);
 	assign(scene_.settings.mass, physics::Mass{solar_masses, M_SUN});
+}
+
+double Simulation::spin() const { return scene_.settings.spin.value(); }
+
+void Simulation::set_spin(double value) {
+	assign(scene_.settings.spin, physics::Spin{value});
 }
 
 double Simulation::disk_radius() const {
@@ -241,9 +250,14 @@ void Simulation::refresh_figures() {
 	log_changes();
 	log_frame_rate();
 	const physics::PhysicalScale scale{scene_.settings.mass};
-	const physics::Radius distance = scene_.camera.distance();
-	const physics::Angle shadow_diameter =
-		2.0 * physics::shadow_angular_radius(distance);
+	const physics::Radius distance  = scene_.camera.distance();
+	const scene::CameraFrame camera = scene_.camera.frame();
+	const physics::Spin spin        = scene_.settings.spin;
+	// Those that turn with the hole, as the disk does.
+	constexpr auto SENSE       = physics::OrbitSense::Prograde;
+	const physics::Radius isco = physics::isco_radius(spin, SENSE);
+	const physics::Angle shadow_width =
+		physics::shadow_width(spin, camera.position, camera.right);
 	const auto length = [&scale](physics::Radius value) {
 		return format_length(scale.to_si(value));
 	};
@@ -252,36 +266,41 @@ void Simulation::refresh_figures() {
 	const double rate  = elapsed > 0.0 ? images_ * 1e3 / elapsed : 0.0;
 	images_            = 0;
 
-	figures_.horizon       = length(physics::HORIZON_RADIUS);
-	figures_.photon_sphere = length(physics::PHOTON_SPHERE_RADIUS);
-	figures_.isco          = length(physics::ISCO_RADIUS);
-	figures_.isco_period   = format_duration(
-		scale.to_si(physics::orbital_period(physics::ISCO_RADIUS)));
+	figures_.horizon     = length(physics::horizon_radius(spin));
+	figures_.light_orbit = length(physics::light_orbit_radius(spin, SENSE));
+	figures_.isco        = length(isco);
+	figures_.isco_period = format_duration(
+		scale.to_si(physics::orbital_period(spin, SENSE, isco)));
 	figures_.camera_distance =
 		tr("%1 GM/c² (%2)")
 			.arg(physics::in_gravitational_radii(distance), 0, 'f', 1)
 			.arg(length(distance));
-	figures_.clock_rate = QString::number(
-		physics::clock_rate_at_rest(distance).numerical_value_in(mp_units::one),
-		'f',
-		4);
+	figures_.clock_rate =
+		QString::number(physics::clock_rate_at_rest(spin, camera.position)
+							.numerical_value_in(mp_units::one),
+						'f',
+						4);
 	figures_.far_time    = format_duration(scale.to_si(scene_.time));
 	figures_.camera_time = format_duration(scale.to_si(scene_.camera_time));
 	const physics::Radius roche = physics::roche_limit(
 		scene_.settings.mass, STAR_DENSITY, physics::Cohesion::Fluid);
-	figures_.roche_limit  = roche > physics::HORIZON_RADIUS
-								? length(roche)
-								: tr("inside the horizon");
-	figures_.light_energy = tr("1 ± %1").arg(
-		physics::grazing_energy_drift(
-			distance,
-			{.angle      = double{render::ANGLE_STEP},
-			 .max_change = double{render::MAX_INVERSE_RADIUS_STEP}}),
-		0,
-		'e',
-		1);
-	figures_.shadow_diameter =
-		tr("%1°").arg(shadow_diameter.numerical_value_in(deg), 0, 'f', 2);
+	figures_.roche_limit = roche > physics::horizon_radius(spin)
+							   ? length(roche)
+							   : tr("inside the horizon");
+	// Measured on the equations for a hole without spin.
+	figures_.light_energy =
+		spin.value() > 0.0
+			? tr("only without spin")
+			: tr("1 ± %1").arg(
+				  physics::grazing_energy_drift(
+					  distance,
+					  {.angle      = double{render::ANGLE_STEP},
+					   .max_change = double{render::MAX_INVERSE_RADIUS_STEP}}),
+				  0,
+				  'e',
+				  1);
+	figures_.shadow_width =
+		tr("%1°").arg(shadow_width.numerical_value_in(deg), 0, 'f', 2);
 	figures_.render_scale =
 		tr("%1× (auto)").arg(auto_scale_.current(), 0, 'f', 2);
 	figures_.frame_rate = tr("%1 fps").arg(rate, 0, 'f', 0);

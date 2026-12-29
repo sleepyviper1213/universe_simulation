@@ -11,6 +11,7 @@
 #include <Eigen/Geometry>
 #include <Eigen/LU> // inverse()
 #include <mp-units/framework.h>
+#include <mp-units/systems/si.h>
 
 #include <algorithm>
 #include <cmath>
@@ -39,6 +40,8 @@ constexpr int MAX_STEPS = 100'000;
 constexpr double LENGTH_TOLERANCE = 1e-6;
 /// On the axis phi has no meaning, so stay off it by a hair.
 constexpr double MIN_THETA = 1e-9;
+/// In radians.
+constexpr double SHADOW_TOLERANCE = 1e-9;
 
 /// From the axes of the caller, where the hole rotates about y.
 Quaterniond to_axis_z() {
@@ -125,12 +128,19 @@ PhotonSlope slope_at(const Photon &photon, double a) {
 			.momentum = f_gradient * (0.5 * s * s) + lp_gradient * (f * s)};
 }
 
-/// The light that leaves an observer at rest along \p direction.
-Photon launch(const Vector3d &position, const Vector3d &direction, double a) {
-	const double r = position.norm();
-	const double theta =
-		std::clamp(theta_of(position), MIN_THETA, std::numbers::pi - MIN_THETA);
-	const double phi    = phi_of(position);
+/// Of a place outside the horizon, in Boyer-Lindquist coordinates.
+double launch_theta(const Vector3d &position) {
+	return std::clamp(
+		theta_of(position), MIN_THETA, std::numbers::pi - MIN_THETA);
+}
+
+/// Covariant momentum in Boyer-Lindquist coordinates, over the energy far away,
+/// of the light that leaves an observer at rest along \p direction. Its
+/// components are those along theta, phi and r, in that order.
+Vector3d launch_momentum(const Vector3d &position, const Vector3d &direction,
+						 double a) {
+	const double r      = position.norm();
+	const double theta  = launch_theta(position);
 	const double cosine = std::cos(theta);
 	const double sine   = std::sin(theta);
 	const double sigma  = r * r + a * a * cosine * cosine;
@@ -139,18 +149,28 @@ Photon launch(const Vector3d &position, const Vector3d &direction, double a) {
 	UNIVERSE_SIMULATION_VERIFY(rate > 0.0 && delta > 0.0,
 							   "nothing rests inside the ergosphere");
 
-	// Vectors here have their components along theta, phi and r, in that order.
-	const Vector3d local = turn_to(theta, phi).conjugate() * direction;
-
-	// Covariant momentum in Boyer-Lindquist coordinates, over the energy far
-	// away: the observer's rulers and clock, and how the hole drags them.
+	const Vector3d local =
+		turn_to(theta, phi_of(position)).conjugate() * direction;
+	// The observer's rulers and clock, and how the hole drags them.
 	const Vector3d rulers(std::sqrt(sigma / rate),
 						  std::sqrt(delta) * sine / rate,
 						  std::sqrt(sigma / (delta * rate)));
 	const Vector3d drag =
 		Vector3d::UnitY() * (2.0 * a * r * sine * sine / (sigma * rate));
-	Vector3d momentum = rulers.asDiagonal() * local - drag;
-	// Then in Kerr-Schild ones, whose t and phi depend on r.
+	return rulers.asDiagonal() * local - drag;
+}
+
+/// The light that leaves an observer at rest along \p direction.
+Photon launch(const Vector3d &position, const Vector3d &direction, double a) {
+	const double r      = position.norm();
+	const double theta  = launch_theta(position);
+	const double phi    = phi_of(position);
+	const double cosine = std::cos(theta);
+	const double sine   = std::sin(theta);
+	const double delta  = r * r - 2.0 * r + a * a;
+
+	Vector3d momentum = launch_momentum(position, direction, a);
+	// In Kerr-Schild coordinates, whose t and phi depend on r.
 	momentum += Vector3d::UnitZ() * ((2.0 * r - a * momentum.y()) / delta);
 
 	// The place, and how it changes with the coordinates.
@@ -163,6 +183,38 @@ Photon launch(const Vector3d &position, const Vector3d &direction, double a) {
 
 	const AngleAxisd turn(phi + phi_offset(r, a), Vector3d::UnitZ());
 	return {.position = turn * place, .momentum = turn * momentum};
+}
+
+/**
+ * Whether light that starts inwards at \p position, outside every light orbit,
+ * crosses the horizon.
+ *
+ * Exact, from what the light conserves (Carter 1968): its angular momentum
+ * about the axis and Carter's constant. The speed of u = 1/r, squared, is
+ * 1 + first u^2 + 2 second u^3 - third u^4 but for a factor. Where that is 0
+ * the light turns back.
+ */
+bool is_captured(const Vector3d &position, const Vector3d &direction,
+				 double a) {
+	const Vector3d momentum = launch_momentum(position, direction, a);
+	const double theta      = launch_theta(position);
+	const double height     = std::cos(theta) * a;
+	const double spun       = momentum.y() / std::tan(theta);
+	const double about_axis = momentum.y();
+	const double carter =
+		momentum.x() * momentum.x() + spun * spun - height * height;
+
+	const double first  = a * a - about_axis * about_axis - carter;
+	const double second = (about_axis - a) * (about_axis - a) + carter;
+	const double third  = a * a * carter;
+	if (first >= 0.0) return true; // Never slows down.
+	// Where the speed is least.
+	const double root =
+		std::sqrt(std::max(9.0 * second * second + 8.0 * first * third, 0.0));
+	const double u       = -2.0 * first / (3.0 * second + root);
+	const double horizon = 1.0 + std::sqrt((1.0 - a) * (1.0 + a));
+	return u * horizon >= 1.0 ||
+		   1.0 + u * u * (first + u * (2.0 * second - u * third)) > 0.0;
 }
 
 /// The result as the caller knows it.
@@ -213,6 +265,34 @@ PhotonPath trace_rotating_photon(Spin spin, const Position &position,
 			photon, step, [a](const Photon &at) { return slope_at(at, a); });
 	}
 	return finish(PhotonFate::Undecided, photon, a);
+}
+
+Angle shadow_width(Spin spin, const Position &position,
+				   const Direction &across) {
+	UNIVERSE_SIMULATION_VERIFY(
+		radius_of(position) > light_orbit_radius(spin, OrbitSense::Retrograde));
+	const Vector3d place    = to_axis_z() * to_eigen(position);
+	const Vector3d inwards  = -place.normalized();
+	const Vector3d sideways = to_axis_z() * to_eigen(across);
+	UNIVERSE_SIMULATION_VERIFY(
+		std::abs(sideways.norm() - 1.0) < LENGTH_TOLERANCE &&
+			std::abs(sideways.dot(inwards)) < LENGTH_TOLERANCE,
+		"not across the line of sight");
+	const Vector3d axis = inwards.cross(sideways);
+	// The angle from the centre to the edge, by halving.
+	const auto edge = [&](double sign) {
+		double inside  = 0.0;
+		double outside = std::numbers::pi / 2.0;
+		while (outside - inside > SHADOW_TOLERANCE) {
+			const double middle = 0.5 * (inside + outside);
+			const Vector3d direction =
+				AngleAxisd(sign * middle, axis) * inwards;
+			(is_captured(place, direction, -spin.value()) ? inside : outside) =
+				middle;
+		}
+		return outside;
+	};
+	return (edge(1.0) + edge(-1.0)) * mp_units::si::radian;
 }
 
 } // namespace universe_simulation::physics

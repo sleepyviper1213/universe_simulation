@@ -2,10 +2,13 @@
 
 #include "core/error/verify.hpp"
 #include "units.hpp"
+#include "vec3.hpp"
 
+#include <mp-units/math.h>
 #include <mp-units/systems/si.h>
 
 #include <cmath>
+#include <numbers>
 
 namespace universe_simulation::physics {
 namespace {
@@ -63,6 +66,21 @@ AngularVelocity orbital_angular_velocity(Spin spin, OrbitSense sense,
 											 signed_spin(spin, sense));
 	const double direction = sense == OrbitSense::Prograde ? 1.0 : -1.0;
 	return direction / time * (mp_units::si::radian / geometric_time);
+}
+
+CoordinateTime orbital_period(Spin spin, OrbitSense sense, Radius radius) {
+	return 2.0 * std::numbers::pi * mp_units::si::radian /
+		   mp_units::abs(orbital_angular_velocity(spin, sense, radius));
+}
+
+ClockRate clock_rate_at_rest(Spin spin, const Position &position) {
+	const Eigen::Vector3d place = to_eigen(position);
+	const double r              = place.norm();
+	const double height         = spin.value() * place.y() / r;
+	const double squared        = 1.0 - 2.0 * r / (r * r + height * height);
+	UNIVERSE_SIMULATION_VERIFY(squared >= 0.0,
+							   "nothing rests inside the ergosphere");
+	return std::sqrt(squared);
 }
 
 } // namespace universe_simulation::physics
