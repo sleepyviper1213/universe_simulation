@@ -1,7 +1,7 @@
 #pragma once
 
 #include "orbit_camera.hpp"
-#include "physics/black_hole.hpp"
+#include "physics/rotating_black_hole.hpp"
 #include "physics/units.hpp"
 
 #include <mp-units/systems/iau.h>
@@ -18,7 +18,9 @@ using TimeRate =
 struct Settings {
 	/// Sets the size in metres and seconds; the picture does not depend on it
 	/// (see physics/black_hole.hpp).
-	physics::Mass mass                = 10.0 * mp_units::iau::solar_mass;
+	physics::Mass mass = 10.0 * mp_units::iau::solar_mass;
+	/// The axis is that of the disk, and both turn the same way.
+	physics::Spin spin{0.0};
 	physics::Radius disk_outer_radius = 22.0 * physics::geometric_length;
 	/// Of the hottest ring. Chosen for looks: the disk of a real stellar black
 	/// hole shines in X-rays.
@@ -37,10 +39,13 @@ struct Settings {
 	/// Whether the clock stands still.
 	bool paused = false;
 
+	/// The disk ends where orbits stop being stable.
+	[[nodiscard]] physics::Radius disk_inner_radius() const {
+		return physics::isco_radius(spin, physics::OrbitSense::Prograde);
+	}
+
 	friend bool operator==(const Settings &, const Settings &) = default;
 };
-
-inline constexpr physics::Radius DISK_INNER_RADIUS = physics::ISCO_RADIUS;
 
 /// Everything a frame shows. Knows nothing about how it is drawn.
 struct Scene {

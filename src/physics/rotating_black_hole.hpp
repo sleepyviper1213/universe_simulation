@@ -23,6 +23,8 @@ public:
 
 	[[nodiscard]] double value() const { return value_; }
 
+	friend bool operator==(Spin, Spin) = default;
+
 private:
 	double value_;
 };

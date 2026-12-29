@@ -173,7 +173,7 @@ double Simulation::disk_radius() const {
 void Simulation::set_disk_radius(double gravitational_radii) {
 	UNIVERSE_SIMULATION_VERIFY(
 		gravitational_radii >
-		physics::in_gravitational_radii(scene::DISK_INNER_RADIUS));
+		physics::in_gravitational_radii(scene_.settings.disk_inner_radius()));
 	assign(scene_.settings.disk_outer_radius,
 		   physics::Radius{gravitational_radii, geometric_length});
 }

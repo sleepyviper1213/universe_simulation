@@ -1,5 +1,6 @@
 #include "frame_uniforms.hpp"
 
+#include "physics/rotating_black_hole.hpp"
 #include "physics/units.hpp"
 #include "physics/vec3.hpp"
 #include "scene/orbit_camera.hpp"
@@ -46,13 +47,17 @@ FrameUniforms make_frame_uniforms(const scene::Scene &scene) {
 		.camera_forward = pack(camera.forward),
 		.disk           = pack(
 			physics::Vec3{
-				physics::in_gravitational_radii(scene::DISK_INNER_RADIUS),
+				physics::in_gravitational_radii(settings.disk_inner_radius()),
 				physics::in_gravitational_radii(settings.disk_outer_radius),
 				settings.disk_temperature.numerical_value_in(
 					mp_units::si::kelvin)},
 			phase),
 		.look = pack(
-			{settings.exposure, settings.relativistic_shift ? 1.0 : 0.0, 0.0}),
+			{settings.exposure,
+			 settings.relativistic_shift ? 1.0 : 0.0,
+			 settings.spin.value()},
+			1.0 / physics::in_gravitational_radii(physics::light_orbit_radius(
+					  settings.spin, physics::OrbitSense::Prograde))),
 	};
 }
 

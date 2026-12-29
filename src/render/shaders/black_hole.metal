@@ -1,6 +1,6 @@
-// A Schwarzschild black hole with a thin accretion disk, one light ray per
-// pixel. Units: G = c = M = 1, so the horizon is at r = 2. The disk lies in the
-// plane y = 0 and turns counter-clockwise seen from +y.
+// A black hole, rotating or not, with a thin accretion disk, one light ray per
+// pixel. Units: G = c = M = 1, so without rotation the horizon is at r = 2. The
+// disk lies in the plane y = 0 and turns counter-clockwise seen from +y.
 
 #include "render/shader_types.h"
 
@@ -8,6 +8,16 @@
 
 using namespace metal;
 using namespace universe_simulation::render;
+
+/// The kernel is compiled once for a hole that rotates and once for one that
+/// does not: the latter is quicker to draw.
+constant bool ROTATING [[function_constant(0)]];
+
+/// As ANGLE_STEP and MAX_INVERSE_RADIUS_STEP, for a hole that rotates. A step
+/// costs more there, and these still keep the error of a direction below the
+/// size of a pixel.
+constant float ROTATING_ANGLE_STEP              = 0.3f;
+constant float MAX_ROTATING_INVERSE_RADIUS_STEP = 0.08f;
 
 constant float HORIZON_RADIUS       = 2.0f;
 constant float PHOTON_SPHERE_RADIUS = 3.0f;
@@ -27,6 +37,9 @@ constant float RING_WIDTH = 0.08f;
 /// Otherwise one is enough.
 constant int RING_RAYS      = 4;
 constant float COARSE_PIXEL = 0.008f;
+/// Light aimed farther from the centre than this is never near to circling the
+/// hole, however that rotates.
+constant float MAX_CRITICAL_IMPACT = 7.5f;
 
 // ---------------------------------------------------------------------------
 // Light paths. Each stays in a plane through the centre of the hole, where
@@ -40,18 +53,32 @@ struct PathPoint {
 	float slope; ///< u', the change of u per radian.
 };
 
-static float bend(float u) { return u * (3.0f * u - 1.0f); }
+/// The equation u'' = u (first + second u + third u^2).
+struct Bending {
+	float first, second, third;
+
+	float at(float u) const { return u * (first + u * (second + u * third)); }
+};
+
+/// Around a hole that does not rotate.
+static Bending still_bending() {
+	Bending bending;
+	bending.first  = -1.0f;
+	bending.second = 3.0f;
+	bending.third  = 0.0f;
+	return bending;
+}
 
 /// One fourth-order Runge-Kutta step.
-static PathPoint advance_path(PathPoint p, float step) {
+static PathPoint advance_path(PathPoint p, Bending bending, float step) {
 	const float half_step = 0.5f * step;
-	const float bend1     = bend(p.u);
+	const float bend1     = bending.at(p.u);
 	const float slope2    = p.slope + bend1 * half_step;
-	const float bend2     = bend(p.u + p.slope * half_step);
+	const float bend2     = bending.at(p.u + p.slope * half_step);
 	const float slope3    = p.slope + bend2 * half_step;
-	const float bend3     = bend(p.u + slope2 * half_step);
+	const float bend3     = bending.at(p.u + slope2 * half_step);
 	const float slope4    = p.slope + bend3 * step;
-	const float bend4     = bend(p.u + slope3 * step);
+	const float bend4     = bending.at(p.u + slope3 * step);
 	PathPoint next;
 	next.u =
 		p.u + (p.slope + 2.0f * (slope2 + slope3) + slope4) * (step / 6.0f);
@@ -83,6 +110,135 @@ struct StepCubic {
 		return t;
 	}
 };
+
+// ---------------------------------------------------------------------------
+// Light paths around a rotating hole. They leave the plane, but the distance
+// and the direction from the centre can still be followed apart from each other
+// (Carter 1968, in Mino's parameter): u = 1/r obeys an equation like the one
+// above, and the direction moves over the unit sphere, drawn to the axis a
+// little. On top of that everything turns about the axis with the hole.
+//
+// Light followed backwards in time sees a hole that rotates the other way, so
+// `spin` is negative here. physics/rotating_photon.hpp is the reference.
+// ---------------------------------------------------------------------------
+
+/// What a path has to do with the hole. Scaled so that the parameter along the
+/// path is about the angle around the hole, as it is without rotation.
+struct RotatingPath {
+	Bending bending;
+	float spin;
+	float angular_momentum; ///< About the axis, for light of energy 1.
+	float pull;             ///< Of the axis on the direction.
+	float stiffness;        ///< Keeps the direction on the unit sphere.
+	float turn_scale;
+
+	/// Second derivative of the direction.
+	float3 swerve(float3 direction) const {
+		const float towards_axis = pull * direction.y;
+		return float3(0.0f, towards_axis, 0.0f) -
+			   (stiffness + 2.0f * towards_axis * direction.y) * direction;
+	}
+
+	/// Rate at which the hole drags the light about the axis.
+	float turn(float u) const {
+		return turn_scale * u * (2.0f - spin * angular_momentum * u) /
+			   (1.0f + u * (spin * spin * u - 2.0f));
+	}
+};
+
+struct Bearing {
+	float3 direction; ///< From the centre of the hole.
+	float3 slope;
+};
+
+/// The same method as in advance_path().
+static Bearing advance_bearing(Bearing p, RotatingPath path, float step) {
+	const float half_step = 0.5f * step;
+	const float3 swerve1  = path.swerve(p.direction);
+	const float3 slope2   = p.slope + swerve1 * half_step;
+	const float3 swerve2  = path.swerve(p.direction + p.slope * half_step);
+	const float3 slope3   = p.slope + swerve2 * half_step;
+	const float3 swerve3  = path.swerve(p.direction + slope2 * half_step);
+	const float3 slope4   = p.slope + swerve3 * step;
+	const float3 swerve4  = path.swerve(p.direction + slope3 * step);
+	Bearing next;
+	next.direction =
+		p.direction +
+		(p.slope + 2.0f * (slope2 + slope3) + slope4) * (step / 6.0f);
+	next.slope = p.slope + (swerve1 + 2.0f * (swerve2 + swerve3) + swerve4) *
+							   (step / 6.0f);
+	return next;
+}
+
+struct RotatingStart {
+	RotatingPath path;
+	PathPoint point;
+	Bearing bearing;
+	float norm; ///< Of the equation for u: 1 over the square of its scale.
+};
+
+/// The path that an observer at rest at \p position sees along \p direction.
+static RotatingStart start_rotating(float3 position, float3 direction,
+									float spin) {
+	const float radius   = length(position);
+	const float3 outward = position / radius;
+	const float square   = spin * spin;
+	const float sigma    = radius * radius + square * outward.y * outward.y;
+	const float delta    = radius * (radius - 2.0f) + square;
+	const float rate = 1.0f - 2.0f * radius / sigma; // of its clock, squared
+
+	const float cosine   = dot(direction, outward);
+	const float3 about   = float3(outward.z, 0.0f, -outward.x); // the axis
+	const float sine     = max(length(about), 1e-6f);           // from the axis
+	const float3 east    = about / sine;
+	const float eastward = dot(direction, east);
+	const float scale    = sqrt(sigma / rate);
+
+	RotatingStart start;
+	// Only the part around the axis notices the rotation.
+	const float dragged =
+		(eastward * sqrt(delta) - 2.0f * spin * radius * sine / sigma) / rate;
+	const float3 slope   = (direction - cosine * outward) * scale +
+						   (dragged - eastward * scale) * east;
+	const float momentum = dragged * sine;
+	const float energy   = dot(slope, slope);
+	const float pull     = square * outward.y * outward.y;
+	const float norm     = 1.0f / max(energy - pull + square, 1e-12f);
+	const float root     = sqrt(norm);
+	const float rest     = energy - pull - momentum * momentum;
+
+	start.path.bending.first = (square - energy + pull) * norm;
+	start.path.bending.second =
+		3.0f * norm * ((momentum - spin) * (momentum - spin) + rest);
+	start.path.bending.third    = -2.0f * square * rest * norm;
+	start.path.spin             = spin;
+	start.path.angular_momentum = momentum;
+	start.path.pull             = square * norm;
+	start.path.stiffness        = (energy - pull) * norm;
+	start.path.turn_scale       = spin * root;
+
+	start.point.u           = 1.0f / radius;
+	start.point.slope       = -cosine * sqrt(sigma * delta / rate) * root *
+							  start.point.u * start.point.u;
+	start.bearing.direction = outward;
+	start.bearing.slope     = slope * root;
+	start.norm              = norm;
+	return start;
+}
+
+/// \p v turned about the axis of the hole, counter-clockwise seen from +y.
+static float3 turn_about_axis(float3 v, float angle) {
+	const float c = cos(angle);
+	const float s = sin(angle);
+	return float3(c * v.x + s * v.z, v.y, c * v.z - s * v.x);
+}
+
+static PathPoint make_path_point(float u, float slope) {
+	PathPoint point;
+	point.u     = u;
+	point.slope = slope;
+	return point;
+}
 
 // ---------------------------------------------------------------------------
 // Noise
@@ -231,10 +387,15 @@ static float disk_temperature(float radius, float inner_radius) {
  * backwards in time: hence the sign.
  */
 static float disk_redshift(float h_y, float radius, float angular_velocity,
-						   float observer_radius) {
-	return sqrt(1.0f - 3.0f / radius) /
-		   ((1.0f + angular_velocity * h_y) *
-			sqrt(1.0f - HORIZON_RADIUS / observer_radius));
+						   float3 observer, float spin) {
+	// How far the hole's rotation counts, next to the orbit's own.
+	const float drag     = spin / (radius * sqrt(radius));
+	const float distance = length(observer);
+	const float height   = spin * observer.y / distance;
+	const float observer_rate =
+		sqrt(1.0f - 2.0f * distance / (distance * distance + height * height));
+	return sqrt(1.0f - 3.0f / radius + 2.0f * drag) /
+		   ((1.0f + drag) * (1.0f + angular_velocity * h_y) * observer_rate);
 }
 
 /// Light the disk adds where a ray crosses it at \p position, and in w how much
@@ -246,7 +407,8 @@ static float4 shade_disk(float3 position, float h_y,
 	const float radius = length(position);
 	if (radius <= inner || radius >= outer) return float4(0.0f);
 
-	const float angular_velocity = 1.0f / (radius * sqrt(radius));
+	const float spin             = ROTATING ? frame.look.z : 0.0f;
+	const float angular_velocity = 1.0f / (radius * sqrt(radius) + spin);
 	const float angle            = atan2(-position.z, position.x);
 	const float density =
 		disk_turbulence(radius, angle, angular_velocity, frame.disk.w);
@@ -254,7 +416,7 @@ static float4 shade_disk(float3 position, float h_y,
 	float shift = 1.0f;
 	if (frame.look.y > 0.5f)
 		shift = disk_redshift(
-			h_y, radius, angular_velocity, length(frame.camera_position.xyz));
+			h_y, radius, angular_velocity, frame.camera_position.xyz, spin);
 
 	// A black body seen with its frequencies scaled by g is a black body at g
 	// times the temperature, so g^4 times as bright.
@@ -330,8 +492,8 @@ static float first_disk_crossing(float3 outward, float3 sideways) {
 
 /// The light an observer at rest at \p position sees along \p direction,
 /// followed backwards in time. \p pixel is the angle a pixel covers.
-static float3 trace(float3 position, float3 direction, float pixel,
-					constant FrameUniforms &frame) {
+static float3 trace_still(float3 position, float3 direction, float pixel,
+						  constant FrameUniforms &frame) {
 	// Axes of the plane the path stays in.
 	const float radius     = length(position);
 	const float3 outward   = position / radius;
@@ -357,7 +519,7 @@ static float3 trace(float3 position, float3 direction, float pixel,
 		const float step =
 			MAX_INVERSE_RADIUS_STEP /
 			max(abs(point.slope), MAX_INVERSE_RADIUS_STEP / ANGLE_STEP);
-		const PathPoint next = advance_path(point, step);
+		const PathPoint next = advance_path(point, still_bending(), step);
 
 		// A step is shorter than the half turn between two crossings.
 		if (crossing <= angle + step) {
@@ -396,17 +558,139 @@ static float3 trace(float3 position, float3 direction, float pixel,
 	return color;
 }
 
+/// The same for a hole that rotates.
+static float3 trace_rotating(float3 position, float3 direction, float pixel,
+							 constant FrameUniforms &frame) {
+	const RotatingStart start =
+		start_rotating(position, direction, -frame.look.z);
+	const RotatingPath path = start.path;
+	PathPoint point         = start.point;
+	Bearing bearing         = start.bearing;
+	float turned            = 0.0f; // about the axis, by the hole
+	float turn_rate         = path.turn(point.u);
+
+	float angle             = 0.0f;
+	float3 color            = float3(0.0f);
+	float transmittance     = 1.0f;
+	bool escaped            = false;
+	const float radius      = length(position);
+	const float pixel_width = radius / sqrt(1.0f - 2.0f / radius) * pixel;
+	for (int i = 0; i < MAX_STEPS; ++i) {
+		const float step =
+			MAX_ROTATING_INVERSE_RADIUS_STEP /
+			max(abs(point.slope),
+				MAX_ROTATING_INVERSE_RADIUS_STEP / ROTATING_ANGLE_STEP);
+		const PathPoint next       = advance_path(point, path.bending, step);
+		const Bearing next_bearing = advance_bearing(bearing, path, step);
+		const StepCubic inverse_radius = StepCubic(point, next, step);
+
+		escaped = next.u <= 0.0f;
+		// How much of the step is left before it escapes.
+		const float part = escaped ? inverse_radius.root() : 1.0f;
+		// Simpson's rule.
+		const float next_turn_rate = path.turn(max(next.u, 0.0f));
+		const float next_turned =
+			turned +
+			(turn_rate + 4.0f * path.turn(inverse_radius.at(0.5f * part)) +
+			 next_turn_rate) *
+				(part * step / 6.0f);
+
+		const float height      = bearing.direction.y;
+		const float next_height = next_bearing.direction.y;
+		if (height != 0.0f && (height > 0.0f) != (next_height > 0.0f)) {
+			const StepCubic heights =
+				StepCubic(make_path_point(height, bearing.slope.y),
+						  make_path_point(next_height, next_bearing.slope.y),
+						  step);
+			const float t = heights.root();
+			const float ring =
+				RING_WIDTH * exp(2.0f * M_PI_F - angle - t * step);
+			const float seen = smoothstep(0.15f, 0.4f, ring / pixel_width);
+			if (seen == 0.0f) {
+				escaped = false;
+				break;
+			}
+			const float u = inverse_radius.at(t);
+			if (u > 0.0f) {
+				const float x =
+					StepCubic(
+						make_path_point(bearing.direction.x, bearing.slope.x),
+						make_path_point(next_bearing.direction.x,
+										next_bearing.slope.x),
+						step)
+						.at(t);
+				const float z =
+					StepCubic(
+						make_path_point(bearing.direction.z, bearing.slope.z),
+						make_path_point(next_bearing.direction.z,
+										next_bearing.slope.z),
+						step)
+						.at(t);
+				const float3 place =
+					turn_about_axis(float3(x, 0.0f, z),
+									mix(turned, next_turned, t / part)) /
+					u;
+				const float4 layer =
+					seen * shade_disk(place, path.angular_momentum, frame);
+				color += transmittance * layer.xyz;
+				transmittance *= 1.0f - layer.w;
+			}
+		}
+		turned    = next_turned;
+		turn_rate = next_turn_rate;
+		if (escaped) {
+			bearing = advance_bearing(bearing, path, part * step);
+			break;
+		}
+		// Inwards inside the closest orbit of light: no way back.
+		if (next.u > frame.look.w && next.slope > 0.0f) break;
+		point   = next;
+		bearing = next_bearing;
+		angle += step;
+	}
+	if (escaped)
+		color +=
+			transmittance *
+			sky(turn_about_axis(normalize(bearing.direction), turned), pixel);
+	return color;
+}
+
+static float3 trace(float3 position, float3 direction, float pixel,
+					constant FrameUniforms &frame) {
+	return ROTATING ? trace_rotating(position, direction, pixel, frame)
+					: trace_still(position, direction, pixel, frame);
+}
+
 /// Whether the pixel around \p direction may show the ring, which is too thin
 /// for one ray to a pixel: most would miss it, and leave a dashed line.
-static bool on_ring(float3 position, float3 direction, float pixel) {
+static bool on_ring(float3 position, float3 direction, float pixel,
+					constant FrameUniforms &frame) {
 	const float radius = length(position);
 	const float cosine = dot(direction, position) / radius;
 	if (radius <= PHOTON_SPHERE_RADIUS || cosine >= 0.0f) return false;
-	const float scale  = radius / sqrt(1.0f - HORIZON_RADIUS / radius);
-	const float impact = scale * sqrt(max(1.0f - cosine * cosine, 0.0f));
-	const float width  = scale * pixel;
-	return width > COARSE_PIXEL && impact > RING_INNER - width &&
-		   impact < RING_OUTER + width;
+	const float scale = radius / sqrt(1.0f - HORIZON_RADIUS / radius);
+	float impact      = scale * sqrt(max(1.0f - cosine * cosine, 0.0f));
+	float width       = scale * pixel;
+	if (width <= COARSE_PIXEL || impact > MAX_CRITICAL_IMPACT + width)
+		return false;
+	if (ROTATING) {
+		// The impact parameter at which a hole that does not rotate lets light
+		// get as close to circling it.
+		const RotatingStart start =
+			start_rotating(position, direction, -frame.look.z);
+		const Bending b = start.path.bending;
+		const float u =
+			-2.0f * b.first /
+			(b.second +
+			 sqrt(max(b.second * b.second - 4.0f * b.first * b.third, 0.0f)));
+		const float equal =
+			sqrt(max(-27.0f / start.norm * u * u *
+						 (b.first + u * (b.second / 1.5f + 0.5f * u * b.third)),
+					 0.0f));
+		width *= max(equal / max(impact, 1.0f), 1.0f);
+		impact = equal;
+	}
+	return impact > RING_INNER - width && impact < RING_OUTER + width;
 }
 
 /// Direction in which the camera sees the point \p at of an image of \p size
@@ -436,7 +720,8 @@ kernel void render_black_hole(constant FrameUniforms &frame [[buffer(0)]],
 	const float2 corner   = float2(pixel);
 
 	const int rays =
-		on_ring(position, view_direction(corner + 0.5f, size, frame), angle)
+		on_ring(
+			position, view_direction(corner + 0.5f, size, frame), angle, frame)
 			? RING_RAYS
 			: 1;
 	float3 color = float3(0.0f);

@@ -1,6 +1,7 @@
 #include "scene/scene.hpp"
 
 #include "physics/black_hole.hpp"
+#include "physics/rotating_black_hole.hpp"
 #include "physics/units.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -39,4 +40,14 @@ TEST_CASE("Both clocks stand still while paused", "[scene]") {
 	scene.advance(1.0 * second);
 	CHECK(scene.time == 0.0 * geometric_time);
 	CHECK(scene.camera_time == 0.0 * geometric_time);
+}
+
+TEST_CASE("The disk reaches closer to a hole that rotates", "[scene]") {
+	Scene scene;
+	CHECK(scene.settings.disk_inner_radius() ==
+		  universe_simulation::physics::ISCO_RADIUS);
+	scene.settings.spin = universe_simulation::physics::Spin{0.9};
+	CHECK_THAT(universe_simulation::physics::in_gravitational_radii(
+				   scene.settings.disk_inner_radius()),
+			   WithinRel(2.3209, 1e-4));
 }

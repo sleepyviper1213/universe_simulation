@@ -66,12 +66,17 @@ Float4 filled_part(PixelSize filled, PixelSize texture) {
 			.w = (static_cast<float>(filled.height) - 0.5F) / height};
 }
 
+/// \param rotating Whether it is for a hole that rotates.
 std::expected<NS::SharedPtr<MTL::ComputePipelineState>, RenderError>
-make_trace_pipeline(MTL::Device &device, MTL::Library &library) {
-	const auto kernel =
-		NS::TransferPtr(library.newFunction(to_ns_string("render_black_hole")));
-	if (!kernel) return std::unexpected(make_error(RenderErrorKind::Pipeline));
-	NS::Error *error = nullptr;
+make_trace_pipeline(MTL::Device &device, MTL::Library &library, bool rotating) {
+	const auto constants =
+		NS::TransferPtr(MTL::FunctionConstantValues::alloc()->init());
+	constants->setConstantValue(&rotating, MTL::DataTypeBool, NS::UInteger{0});
+	NS::Error *error  = nullptr;
+	const auto kernel = NS::TransferPtr(library.newFunction(
+		to_ns_string("render_black_hole"), constants.get(), &error));
+	if (!kernel)
+		return std::unexpected(make_error(RenderErrorKind::Pipeline, error));
 	auto pipeline =
 		NS::TransferPtr(device.newComputePipelineState(kernel.get(), &error));
 	if (!pipeline)
@@ -154,10 +159,11 @@ struct Renderer::Impl {
 		std::shared_ptr<const Image> image;
 		PixelSize size{};
 		FrameUniforms uniforms{};
-		std::uint32_t rows             = 0;   ///< In a strip.
-		double nanoseconds_per_strip   = 0.0; ///< Expected.
-		std::uint32_t strips_submitted = 0;
-		std::uint32_t next_row         = 0;   ///< The first not submitted yet.
+		const MTL::ComputePipelineState *pipeline = nullptr;
+		std::uint32_t rows                        = 0;   ///< In a strip.
+		double nanoseconds_per_strip              = 0.0; ///< Expected.
+		std::uint32_t strips_submitted            = 0;
+		std::uint32_t next_row = 0; ///< The first not submitted yet.
 		/// Not finished, whether submitted or not.
 		std::atomic<std::uint32_t> strips_left    = 0;
 		std::atomic<std::uint32_t> strips_done    = 0;
@@ -173,7 +179,8 @@ struct Renderer::Impl {
 	NS::SharedPtr<MTL::CommandQueue> host_queue;
 	/// Not the host's: its frames would wait there for the tracing to end.
 	NS::SharedPtr<MTL::CommandQueue> trace_queue;
-	NS::SharedPtr<MTL::ComputePipelineState> trace_pipeline;
+	NS::SharedPtr<MTL::ComputePipelineState> still_pipeline;
+	NS::SharedPtr<MTL::ComputePipelineState> rotating_pipeline;
 	NS::SharedPtr<MTL::RenderPipelineState> composite_pipeline;
 
 	/// Every image for the current window. One is free when only this list
@@ -249,10 +256,11 @@ struct Renderer::Impl {
 	}
 
 	/// Rows in a threadgroup as wide as the GPU executes at once.
-	[[nodiscard]] std::uint32_t group_height() const {
+	static std::uint32_t
+	group_height(const MTL::ComputePipelineState &pipeline) {
 		return static_cast<std::uint32_t>(
-			trace_pipeline->maxTotalThreadsPerThreadgroup() /
-			trace_pipeline->threadExecutionWidth());
+			pipeline.maxTotalThreadsPerThreadgroup() /
+			pipeline.threadExecutionWidth());
 	}
 
 	/// How to cut an image so that a strip takes about STRIP_NANOSECONDS.
@@ -277,11 +285,14 @@ struct Renderer::Impl {
 				"no memory for an image of {}x{}", size.width, size.height);
 			return false;
 		}
-		const auto trace   = std::make_shared<Trace>();
-		trace->image       = std::move(image);
-		trace->size        = size;
-		trace->uniforms    = subject.uniforms;
-		trace->rows        = rows_per_strip(size, group_height());
+		const auto trace = std::make_shared<Trace>();
+		trace->image     = std::move(image);
+		trace->size      = size;
+		trace->uniforms  = subject.uniforms;
+		trace->pipeline  = subject.uniforms.look.z > 0.0F
+							   ? rotating_pipeline.get()
+							   : still_pipeline.get();
+		trace->rows      = rows_per_strip(size, group_height(*trace->pipeline));
 		trace->strips_left = (size.height + trace->rows - 1) / trace->rows;
 		trace->nanoseconds_per_strip =
 			nanoseconds_per_pixel * pixel_count(size) / trace->strips_left;
@@ -300,7 +311,7 @@ struct Renderer::Impl {
 		MTL::CommandBuffer *const buffer = trace_queue->commandBuffer();
 		MTL::ComputeCommandEncoder *const encoder =
 			buffer->computeCommandEncoder();
-		encoder->setComputePipelineState(trace_pipeline.get());
+		encoder->setComputePipelineState(trace->pipeline);
 		encoder->setBytes(&trace->uniforms, sizeof trace->uniforms, 0);
 		encoder->setBytes(&first, sizeof first, 1);
 		encoder->setBytes(&size, sizeof size, 2);
@@ -308,8 +319,9 @@ struct Renderer::Impl {
 		encoder->dispatchThreads(
 			MTL::Size::Make(
 				size.width, std::min(trace->rows, size.height - first), 1),
-			MTL::Size::Make(
-				trace_pipeline->threadExecutionWidth(), group_height(), 1));
+			MTL::Size::Make(trace->pipeline->threadExecutionWidth(),
+							group_height(*trace->pipeline),
+							1));
 		encoder->endEncoding();
 		++trace->strips_submitted;
 		buffer->addCompletedHandler([trace](MTL::CommandBuffer *done) {
@@ -396,10 +408,15 @@ Renderer::create(const MetalContext &context,
 		return std::unexpected(
 			make_error(RenderErrorKind::ShaderLibrary, error));
 
-	auto trace_pipeline =
-		make_trace_pipeline(*impl->device.get(), *library.get());
-	if (!trace_pipeline) return std::unexpected(trace_pipeline.error());
-	impl->trace_pipeline = std::move(*trace_pipeline);
+	auto still_pipeline =
+		make_trace_pipeline(*impl->device.get(), *library.get(), false);
+	if (!still_pipeline) return std::unexpected(still_pipeline.error());
+	impl->still_pipeline = std::move(*still_pipeline);
+
+	auto rotating_pipeline =
+		make_trace_pipeline(*impl->device.get(), *library.get(), true);
+	if (!rotating_pipeline) return std::unexpected(rotating_pipeline.error());
+	impl->rotating_pipeline = std::move(*rotating_pipeline);
 
 	auto composite_pipeline =
 		make_composite_pipeline(*impl->device.get(), *library.get());
