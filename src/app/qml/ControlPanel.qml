@@ -127,7 +127,7 @@ Pane {
             }
             SettingSlider {
                 label: qsTr("Spin")
-                valueText: value.toFixed(3)
+                valueText: value.toLocaleString(Qt.locale(), "f", 3)
                 from: 0
                 // About the fastest that a hole fed by a disk gets (Thorne 1974).
                 to: 0.998
@@ -139,7 +139,7 @@ Pane {
             }
             SettingSlider {
                 label: qsTr("Disk radius")
-                valueText: qsTr("%1 GM/c²").arg(value.toFixed(1))
+                valueText: qsTr("%1 GM/c²").arg(value.toLocaleString(Qt.locale(), "f", 1))
                 from: 8
                 to: 60
                 value: root.simulation.diskRadius
@@ -150,7 +150,7 @@ Pane {
             }
             SettingSlider {
                 label: qsTr("Disk colour")
-                valueText: qsTr("%1 K").arg(value.toFixed(0))
+                valueText: qsTr("%1 K").arg(value.toLocaleString(Qt.locale(), "f", 0))
                 from: 2000
                 to: 20000
                 value: root.simulation.diskTemperature
@@ -161,7 +161,7 @@ Pane {
             }
             SettingSlider {
                 label: qsTr("Time rate")
-                valueText: qsTr("%1 GM/c³ per s").arg(value.toFixed(0))
+                valueText: qsTr("%1 GM/c³ per s").arg(value.toLocaleString(Qt.locale(), "f", 0))
                 from: 0
                 to: 100
                 value: root.simulation.timeRate
@@ -172,7 +172,7 @@ Pane {
             }
             SettingSlider {
                 label: qsTr("Exposure")
-                valueText: qsTr("%1×").arg(value.toFixed(2))
+                valueText: qsTr("%1×").arg(value.toLocaleString(Qt.locale(), "f", 2))
                 from: 0.05
                 to: 20
                 logarithmic: true
@@ -184,7 +184,7 @@ Pane {
             }
             SettingSlider {
                 label: qsTr("Field of view")
-                valueText: qsTr("%1°").arg(value.toFixed(0))
+                valueText: qsTr("%1°").arg(value.toLocaleString(Qt.locale(), "f", 0))
                 from: 10
                 to: 110
                 value: root.simulation.fieldOfView
@@ -195,7 +195,7 @@ Pane {
             }
             SettingSlider {
                 label: qsTr("Max render scale")
-                valueText: qsTr("%1×").arg(value.toFixed(2))
+                valueText: qsTr("%1×").arg(value.toLocaleString(Qt.locale(), "f", 2))
                 from: 0.25
                 to: 1
                 value: root.simulation.maxRenderScale

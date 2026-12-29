@@ -17,6 +17,7 @@
 #include <mp-units/systems/si/unit_symbols.h>
 #include <spdlog/spdlog.h>
 
+#include <QLocale>
 #include <QString>
 #include <QTimer>
 #include <algorithm>
@@ -40,9 +41,12 @@ constexpr physics::WallTime MAX_FRAME_TIME = 0.1 * s;
 /// Mean density of the Sun.
 constexpr physics::Density STAR_DENSITY = 1410.0 * (kg / m3);
 
+// Numbers are written as is usual where the user lives: some use a dot for
+// thousands, so a decimal point next to those would mislead.
+
 /// At least four significant digits, and never an exponent.
 QString format_number(double value) {
-	return value < 1000.0 ? QString::number(value, 'g', 4)
+	return value < 1000.0 ? QLocale().toString(value, 'g', 4)
 						  : QStringLiteral("%L1").arg(value, 0, 'f', 0);
 }
 
@@ -55,15 +59,16 @@ QString format_length(physics::Metres length) {
 
 QString format_duration(physics::Seconds time) {
 	if (time < 1.0 * s)
-		return QStringLiteral("%1 ms").arg(
+		return QStringLiteral("%L1 ms").arg(
 			time.numerical_value_in(ms), 0, 'g', 3);
 	if (time < 2.0 * h)
-		return QStringLiteral("%1 s").arg(
+		return QStringLiteral("%L1 s").arg(
 			time.numerical_value_in(s), 0, 'f', 1);
 	if (time < 2.0 * d)
-		return QStringLiteral("%1 h").arg(
+		return QStringLiteral("%L1 h").arg(
 			time.numerical_value_in(h), 0, 'f', 1);
-	return QStringLiteral("%1 days").arg(time.numerical_value_in(d), 0, 'f', 1);
+	return QStringLiteral("%L1 days")
+		.arg(time.numerical_value_in(d), 0, 'f', 1);
 }
 } // namespace
 
@@ -272,14 +277,14 @@ void Simulation::refresh_figures() {
 	figures_.isco_period = format_duration(
 		scale.to_si(physics::orbital_period(spin, SENSE, isco)));
 	figures_.camera_distance =
-		tr("%1 GM/c² (%2)")
+		tr("%L1 GM/c² (%2)")
 			.arg(physics::in_gravitational_radii(distance), 0, 'f', 1)
 			.arg(length(distance));
 	figures_.clock_rate =
-		QString::number(physics::clock_rate_at_rest(spin, camera.position)
-							.numerical_value_in(mp_units::one),
-						'f',
-						4);
+		QLocale().toString(physics::clock_rate_at_rest(spin, camera.position)
+							   .numerical_value_in(mp_units::one),
+						   'f',
+						   4);
 	figures_.far_time    = format_duration(scale.to_si(scene_.time));
 	figures_.camera_time = format_duration(scale.to_si(scene_.camera_time));
 	const physics::Radius roche = physics::roche_limit(
@@ -291,7 +296,7 @@ void Simulation::refresh_figures() {
 	figures_.light_energy =
 		spin.value() > 0.0
 			? tr("only without spin")
-			: tr("1 ± %1").arg(
+			: tr("1 ± %L1").arg(
 				  physics::grazing_energy_drift(
 					  distance,
 					  {.angle      = double{render::ANGLE_STEP},
@@ -300,10 +305,10 @@ void Simulation::refresh_figures() {
 				  'e',
 				  1);
 	figures_.shadow_width =
-		tr("%1°").arg(shadow_width.numerical_value_in(deg), 0, 'f', 2);
+		tr("%L1°").arg(shadow_width.numerical_value_in(deg), 0, 'f', 2);
 	figures_.render_scale =
-		tr("%1× (auto)").arg(auto_scale_.current(), 0, 'f', 2);
-	figures_.frame_rate = tr("%1 fps").arg(rate, 0, 'f', 0);
+		tr("%L1× (auto)").arg(auto_scale_.current(), 0, 'f', 2);
+	figures_.frame_rate = tr("%L1 fps").arg(rate, 0, 'f', 0);
 	emit figures_changed();
 }
 
