@@ -2,3 +2,10 @@ CompileFlags:
   # GCC-only flags that a dependency or CMake adds for the MinGW build; clangd
   # rejects them.
   Remove: [-fconcepts-diagnostics-depth=*, -fno-keep-inline-dllexport]
+---
+# These headers are Metal Shading Language, which clangd takes for C++. The Metal
+# compiler checks them in the build.
+If:
+  PathMatch: src/render/shaders/.*\.h
+Diagnostics:
+  Suppress: '*'
