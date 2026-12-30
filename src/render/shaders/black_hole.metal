@@ -2,8 +2,11 @@
 // pixel. Units: G = c = M = 1, so without rotation the horizon is at r = 2. The
 // disk lies in the plane y = 0 and turns counter-clockwise seen from +y.
 
+#include "color.h"
+#include "disk.h"
 #include "light_path.h"
 #include "render/shader_types.h"
+#include "sky.h"
 
 #include <metal_stdlib>
 
@@ -13,12 +16,6 @@ using namespace universe_simulation::render;
 /// The kernel is compiled once for a hole that rotates and once for one that
 /// does not: the latter is quicker to draw.
 constant bool ROTATING [[function_constant(0)]];
-
-/// Of the disk around a hole that does not rotate.
-constant float STILL_INNER_RADIUS = 6.0f;
-
-/// Radius of a star, in radians.
-constant float STAR_RADIUS = 0.0011f;
 
 /// Light that circles the hole before it crosses the disk shows as a thin ring
 /// around the shadow, between these impact parameters.
@@ -34,253 +31,6 @@ constant float COARSE_PIXEL = 0.008f;
 /// Light aimed farther from the centre than this is never near to circling the
 /// hole, however that rotates.
 constant float MAX_CRITICAL_IMPACT = 7.5f;
-
-// ---------------------------------------------------------------------------
-// Noise
-// ---------------------------------------------------------------------------
-
-constant uint HASH_FACTOR = 1'664'525u;
-
-/// What hash() starts from. One cell further along an axis, it is HASH_FACTOR
-/// more there.
-static uint3 hash_seed(int3 cell) {
-	return uint3(cell) * HASH_FACTOR + 1'013'904'223u;
-}
-
-/// The first round of hash(), and the bits it mixes in.
-static uint3 hash_round(uint3 v) {
-	v.x += v.y * v.z;
-	v.y += v.z * v.x;
-	v.z += v.x * v.y;
-	return v ^ (v >> 16u);
-}
-
-/// Three uniform numbers in [0, 1) for a lattice point (pcg3d, Jarzynski and
-/// Olano 2020).
-static float3 hash(int3 cell) {
-	uint3 v = hash_round(hash_seed(cell));
-	v.x += v.y * v.z;
-	v.y += v.z * v.x;
-	v.z += v.x * v.y;
-	return float3(v >> 8u) * (1.0f / 16777216.0f);
-}
-
-/// The first of the numbers hash() gives, from its seed.
-static float hash_x(uint x, uint y, uint z) {
-	const uint3 v = hash_round(uint3(x, y, z));
-	return float((v.x + v.y * v.z) >> 8u) * (1.0f / 16777216.0f);
-}
-
-/// Noise is about half the work in a picture, and most of that is hashing: the
-/// eight corners share what they can.
-static float value_noise(float3 p) {
-	const float3 base = floor(p);
-	const float3 f    = p - base;
-	const float3 w    = f * f * (3.0f - 2.0f * f);
-	const uint3 a     = hash_seed(int3(base));
-	const uint3 b     = a + HASH_FACTOR;
-	const float y0z0  = mix(hash_x(a.x, a.y, a.z), hash_x(b.x, a.y, a.z), w.x);
-	const float y1z0  = mix(hash_x(a.x, b.y, a.z), hash_x(b.x, b.y, a.z), w.x);
-	const float y0z1  = mix(hash_x(a.x, a.y, b.z), hash_x(b.x, a.y, b.z), w.x);
-	const float y1z1  = mix(hash_x(a.x, b.y, b.z), hash_x(b.x, b.y, b.z), w.x);
-	return mix(mix(y0z0, y1z0, w.y), mix(y0z1, y1z1, w.y), w.z);
-}
-
-/// Fractal noise in [0, 1), 0.5 on average.
-static float fractal_noise(float3 p) {
-	float sum       = 0.0f;
-	float amplitude = 0.5f;
-	for (int octave = 0; octave < 4; ++octave) {
-		sum += amplitude * value_noise(p);
-		p = p * 2.03f + 17.0f;
-		amplitude *= 0.5f;
-	}
-	return sum / 0.9375f;
-}
-
-// ---------------------------------------------------------------------------
-// Colour
-// ---------------------------------------------------------------------------
-
-/// Linear sRGB colour of a black body, scaled to unit luminance. Chromaticity
-/// from the cubic fit of Kim et al. (2002), valid from 1667 K to 25000 K.
-static float3 black_body_color(float kelvin) {
-	const float t = 1000.0f / clamp(kelvin, 1667.0f, 25000.0f);
-	const float x =
-		t > 0.25f
-			? ((-0.2661239f * t - 0.2343589f) * t + 0.8776956f) * t + 0.179910f
-			: ((-3.0258469f * t + 2.1070379f) * t + 0.2226347f) * t + 0.240390f;
-	float y;
-	if (t > 1000.0f / 2222.0f)
-		y = ((-1.1063814f * x - 1.34811020f) * x + 2.18555832f) * x -
-			0.20219683f;
-	else if (t > 0.25f)
-		y = ((-0.9549476f * x - 1.37418593f) * x + 2.09137015f) * x -
-			0.16748867f;
-	else
-		y = ((3.0817580f * x - 5.87338670f) * x + 3.75112997f) * x -
-			0.37001483f;
-
-	const float X    = x / y;
-	const float Z    = (1.0f - x - y) / y;
-	const float3 rgb = float3(3.2404542f * X - 1.5371385f - 0.4985314f * Z,
-							  -0.9692660f * X + 1.8760108f + 0.0415560f * Z,
-							  0.0556434f * X - 0.2040259f + 1.0572252f * Z);
-	return max(rgb, float3(0.0f));
-}
-
-/// Narkowicz's fit of the ACES film curve.
-static float3 tone_map(float3 color) {
-	const float3 mapped = (color * (2.51f * color + 0.03f)) /
-						  (color * (2.43f * color + 0.59f) + 0.14f);
-	return clamp(mapped, 0.0f, 1.0f);
-}
-
-static float3 encode_srgb(float3 color) {
-	return select(
-		1.055f * pow(max(color, float3(0.0031308f)), float3(1.0f / 2.4f)) -
-			0.055f,
-		12.92f * color,
-		color <= float3(0.0031308f));
-}
-
-// ---------------------------------------------------------------------------
-// The accretion disk
-// ---------------------------------------------------------------------------
-
-/// Density of the gas, 1 on average. The pattern turns with the gas; two copies
-/// half a period apart take turns, each redrawn while it is invisible.
-static float disk_turbulence(float radius, float angle, float angular_velocity,
-							 float phase) {
-	float density = 0.0f;
-	for (int copy = 0; copy < 2; ++copy) {
-		const float shifted = phase + 0.5f * float(copy);
-		const float cycle   = floor(shifted);
-		const float age     = shifted - cycle; // 0 to 1
-		const float turned =
-			angle - angular_velocity * (age - 0.5f) * TURBULENCE_PERIOD;
-		const float seed =
-			fmod(cycle, TURBULENCE_CYCLES) * 13.0f + 7.0f * float(copy);
-		const float3 p = float3(
-			cos(turned) * 3.0f + seed, sin(turned) * 3.0f, radius * 1.8f);
-		density += (1.0f - abs(2.0f * age - 1.0f)) * fractal_noise(p);
-	}
-	return 2.0f * density;
-}
-
-/// Temperature of a Shakura-Sunyaev disk with no torque at its inner edge. It
-/// peaks at 49/36 of the inner radius, and is given as a fraction of the peak
-/// around a hole that does not rotate.
-static float disk_temperature(float radius, float inner_radius) {
-	const float x = inner_radius / radius;
-	// The disk shines with T^4 over an area that goes with the square of its
-	// inner radius. So this keeps the light of the whole disk the same.
-	const float peak = sqrt(STILL_INNER_RADIUS / inner_radius);
-	return peak * pow(x, 0.75f) * pow(max(1.0f - sqrt(x), 0.0f), 0.25f) /
-		   0.48797f;
-}
-
-/**
- * Observed over emitted frequency of light from the disk: the Doppler shift of
- * the gas, on circular orbits, times the gravitational one.
- * \param h_y Angular momentum about the disk's axis of the ray, which runs
- * backwards in time: hence the sign.
- */
-static float disk_redshift(float h_y, float radius, float angular_velocity,
-						   float3 observer, float spin) {
-	// How far the hole's rotation counts, next to the orbit's own.
-	const float drag     = spin / (radius * sqrt(radius));
-	const float distance = length(observer);
-	const float height   = spin * observer.y / distance;
-	const float observer_rate =
-		sqrt(1.0f - 2.0f * distance / (distance * distance + height * height));
-	return sqrt(1.0f - 3.0f / radius + 2.0f * drag) /
-		   ((1.0f + drag) * (1.0f + angular_velocity * h_y) * observer_rate);
-}
-
-/// Light the disk adds where a ray crosses it at \p position, and in w how much
-/// it hides of what lies behind. \p h_y is as for disk_redshift().
-static float4 shade_disk(float3 position, float h_y,
-						 constant FrameUniforms &frame) {
-	const float inner  = frame.disk.x;
-	const float outer  = frame.disk.y;
-	const float radius = length(position);
-	if (radius <= inner || radius >= outer) return float4(0.0f);
-
-	const float spin             = ROTATING ? frame.look.z : 0.0f;
-	const float angular_velocity = 1.0f / (radius * sqrt(radius) + spin);
-	const float angle            = atan2(-position.z, position.x);
-	const float density =
-		disk_turbulence(radius, angle, angular_velocity, frame.disk.w);
-
-	float shift = 1.0f;
-	if (frame.look.y > 0.5f)
-		shift = disk_redshift(
-			h_y, radius, angular_velocity, frame.camera_position.xyz, spin);
-
-	// A black body seen with its frequencies scaled by g is a black body at g
-	// times the temperature, so g^4 times as bright.
-	const float relative = shift * disk_temperature(radius, inner);
-	const float3 color   = black_body_color(relative * frame.disk.z);
-	const float power    = relative * relative * relative * relative;
-
-	const float edge = smoothstep(inner, inner * 1.05f, radius) *
-					   (1.0f - smoothstep(outer * 0.7f, outer, radius));
-	const float opacity =
-		clamp(edge * smoothstep(0.35f, 1.0f, density), 0.0f, 0.97f);
-	return float4(color * power * density * density * 2.0f * opacity, opacity);
-}
-
-// ---------------------------------------------------------------------------
-// The sky
-// ---------------------------------------------------------------------------
-
-/// Stars scattered over the faces of a cube, at most one to a cell. None is
-/// smaller than \p pixel, the angle a pixel covers: it would flicker.
-static float3 star_layer(float3 direction, float cells, float probability,
-						 float salt, float pixel) {
-	const float3 size = abs(direction);
-	float3 face; // the two coordinates on the face, then its number
-	if (size.x >= size.y && size.x >= size.z)
-		face = float3(direction.yz / size.x, direction.x > 0.0f ? 0.0f : 1.0f);
-	else if (size.y >= size.z)
-		face = float3(direction.xz / size.y, direction.y > 0.0f ? 2.0f : 3.0f);
-	else face = float3(direction.xy / size.z, direction.z > 0.0f ? 4.0f : 5.0f);
-
-	const float2 scaled = face.xy * cells;
-	const float2 cell   = floor(scaled);
-	const int3 id       = int3(int2(cell), int(face.z + salt));
-	const float3 a      = hash(id);
-	if (a.z > probability) return float3(0.0f);
-
-	const float3 b      = hash(id + int3(0, 0, 100));
-	const float2 center = cell + 0.2f + 0.6f * a.xy;
-	const float offset  = length(scaled - center) / cells;
-	// A larger one is as much fainter.
-	const float spread = max(STAR_RADIUS, pixel);
-	const float shrink = STAR_RADIUS / spread;
-	const float glow =
-		shrink * shrink * exp(-offset * offset / (spread * spread));
-	return black_body_color(mix(2800.0f, 12000.0f, b.y * b.y)) *
-		   (glow * (0.15f + 3.0f * pow(b.x, 8.0f)));
-}
-
-static float3 sky(float3 direction, float pixel) {
-	const float from_plane =
-		dot(direction, normalize(float3(0.35f, 0.8f, 0.5f)));
-	const float band = exp(-14.0f * from_plane * from_plane);
-	float3 milky_way = float3(0.0f);
-	if (band > 0.01f) { // too dark to see otherwise
-		const float clouds = fractal_noise(direction * 5.0f + 40.0f);
-		milky_way =
-			float3(0.85f, 0.75f, 0.7f) * (0.10f * band * clouds * clouds);
-	}
-	return milky_way + star_layer(direction, 60.0f, 0.08f, 0.0f, pixel) +
-		   star_layer(direction, 150.0f, 0.06f + 0.2f * band, 10.0f, pixel) *
-			   0.4f;
-}
-
-// ---------------------------------------------------------------------------
 
 /// What a path around a hole that does not rotate picks up from the disk.
 struct StillLight {
@@ -302,7 +52,7 @@ struct StillLight {
 		const float u = StepCubic(from, to, step).at((crossing - angle) / step);
 		if (u > 0.0f) { // otherwise it escapes first
 			const float3 place = still_direction(start, crossing) / u;
-			const float4 layer = seen * shade_disk(place, h_y, *frame);
+			const float4 layer = seen * shade_disk(place, h_y, 0.0f, *frame);
 			color += transmittance * layer.xyz;
 			transmittance *= 1.0f - layer.w;
 		}
@@ -348,7 +98,9 @@ struct RotatingLight {
 		if (seen == 0.0f) return false;
 		if (u > 0.0f) {
 			const float4 layer =
-				seen * shade_disk(direction / u, angular_momentum, *frame);
+				seen *
+				shade_disk(
+					direction / u, angular_momentum, frame->look.z, *frame);
 			color += transmittance * layer.xyz;
 			transmittance *= 1.0f - layer.w;
 		}

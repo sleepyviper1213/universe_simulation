@@ -55,7 +55,11 @@ endfunction()
 set(_shader ${CMAKE_CURRENT_SOURCE_DIR}/shaders/black_hole.metal)
 set(_library ${CMAKE_CURRENT_BINARY_DIR}/black_hole.metallib)
 compile_metal_library(${_library} ${_shader}
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/color.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/disk.h
     ${CMAKE_CURRENT_SOURCE_DIR}/shaders/light_path.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/noise.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/sky.h
     ${CMAKE_CURRENT_SOURCE_DIR}/shader_types.h)
 add_custom_target(universe_simulation_shaders DEPENDS ${_library})
 # The application packs it into its bundle.
