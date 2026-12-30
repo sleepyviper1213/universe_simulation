@@ -116,7 +116,7 @@ struct StillStart {
 static StillStart start_still(float3 position, float3 direction) {
 	StillStart start;
 	start.radius         = length(position);
-	start.outward        = position / start.radius;
+	start.outward        = normalize(position);
 	const float cosine   = dot(direction, start.outward);
 	const float3 across  = direction - cosine * start.outward;
 	start.sine           = max(length(across), 1e-6f);
@@ -130,7 +130,9 @@ static StillStart start_still(float3 position, float3 direction) {
 /// The direction from the centre of the hole, \p angle along the path. Where the
 /// path has escaped, also the direction the light comes from.
 static float3 still_direction(StillStart start, float angle) {
-	return cos(angle) * start.outward + sin(angle) * start.sideways;
+	float cosine;
+	const float sine = sincos(angle, cosine);
+	return cosine * start.outward + sine * start.sideways;
 }
 
 enum class PathFate : int { Captured, Escaped, Undecided };
@@ -256,15 +258,15 @@ struct RotatingStart {
 static RotatingStart start_rotating(float3 position, float3 direction,
 									float spin) {
 	const float radius   = length(position);
-	const float3 outward = position / radius;
+	const float3 outward = normalize(position);
 	const float square   = spin * spin;
 	const float sigma    = radius * radius + square * outward.y * outward.y;
 	const float delta    = radius * (radius - 2.0f) + square;
 	const float rate = 1.0f - 2.0f * radius / sigma; // of its clock, squared
 
 	const float cosine   = dot(direction, outward);
-	const float3 about   = float3(outward.z, 0.0f, -outward.x); // the axis
-	const float sine     = max(length(about), 1e-6f);           // from the axis
+	const float3 about   = cross(float3(0.0f, 1.0f, 0.0f), outward); // the axis
+	const float sine     = max(length(about), 1e-6f); // from the axis
 	const float3 east    = about / sine;
 	const float eastward = dot(direction, east);
 	const float scale    = sqrt(sigma / rate);
@@ -276,7 +278,7 @@ static RotatingStart start_rotating(float3 position, float3 direction,
 	const float3 slope   = (direction - cosine * outward) * scale +
 						   (dragged - eastward * scale) * east;
 	const float momentum = dragged * sine;
-	const float energy   = dot(slope, slope);
+	const float energy   = length_squared(slope);
 	const float pull     = square * outward.y * outward.y;
 	const float norm     = 1.0f / max(energy - pull + square, 1e-12f);
 	const float root     = sqrt(norm);
@@ -303,8 +305,8 @@ static RotatingStart start_rotating(float3 position, float3 direction,
 
 /// \p v turned about the axis of the hole, counter-clockwise seen from +y.
 static float3 turn_about_axis(float3 v, float angle) {
-	const float c = cos(angle);
-	const float s = sin(angle);
+	float c;
+	const float s = sincos(angle, c);
 	return float3(c * v.x + s * v.z, v.y, c * v.z - s * v.x);
 }
 

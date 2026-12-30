@@ -117,7 +117,7 @@ static float3 trace_rotating(float3 position, float3 direction, float pixel,
 	RotatingLight light;
 	light.frame            = &frame;
 	light.angular_momentum = start.path.angular_momentum;
-	light.pixel_width      = radius / sqrt(1.0f - 2.0f / radius) * pixel;
+	light.pixel_width      = radius * rsqrt(1.0f - 2.0f / radius) * pixel;
 	light.color            = float3(0.0f);
 	light.transmittance    = 1.0f;
 
@@ -138,10 +138,10 @@ static float3 trace(float3 position, float3 direction, float pixel,
 static bool on_ring(float3 position, float3 direction, float pixel,
 					constant FrameUniforms &frame) {
 	const float radius = length(position);
-	const float cosine = dot(direction, position) / radius;
-	if (radius <= PHOTON_SPHERE_RADIUS || cosine >= 0.0f) return false;
-	const float scale = radius / sqrt(1.0f - HORIZON_RADIUS / radius);
-	float impact      = scale * sqrt(max(1.0f - cosine * cosine, 0.0f));
+	if (radius <= PHOTON_SPHERE_RADIUS || dot(direction, position) >= 0.0f)
+		return false;
+	const float scale = radius * rsqrt(1.0f - HORIZON_RADIUS / radius);
+	float impact      = scale * length(cross(direction, normalize(position)));
 	float width       = scale * pixel;
 	if (width <= COARSE_PIXEL || impact > MAX_CRITICAL_IMPACT + width)
 		return false;

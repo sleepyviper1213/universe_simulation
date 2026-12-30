@@ -23,7 +23,7 @@ static float disk_turbulence(float radius, float angle, float angular_velocity,
 	for (int copy = 0; copy < 2; ++copy) {
 		const float shifted = phase + 0.5f * float(copy);
 		const float cycle   = floor(shifted);
-		const float age     = shifted - cycle; // 0 to 1
+		const float age     = fract(shifted);
 		const float turned =
 			angle - angular_velocity * (age - 0.5f) * TURBULENCE_PERIOD;
 		const float seed =
@@ -43,7 +43,7 @@ static float disk_temperature(float radius, float inner_radius) {
 	// The disk shines with T^4 over an area that goes with the square of its
 	// inner radius. So this keeps the light of the whole disk the same.
 	const float peak = sqrt(STILL_INNER_RADIUS / inner_radius);
-	return peak * pow(x, 0.75f) * pow(max(1.0f - sqrt(x), 0.0f), 0.25f) /
+	return peak * powr(x, 0.75f) * powr(saturate(1.0f - sqrt(x)), 0.25f) /
 		   0.48797f;
 }
 
@@ -56,11 +56,11 @@ static float disk_temperature(float radius, float inner_radius) {
 static float disk_redshift(float h_y, float radius, float angular_velocity,
 						   float3 observer, float spin) {
 	// How far the hole's rotation counts, next to the orbit's own.
-	const float drag     = spin / (radius * sqrt(radius));
+	const float drag     = spin / powr(radius, 1.5f);
 	const float distance = length(observer);
 	const float height   = spin * observer.y / distance;
 	const float observer_rate =
-		sqrt(1.0f - 2.0f * distance / (distance * distance + height * height));
+		sqrt(1.0f - 2.0f * distance / length_squared(float2(distance, height)));
 	return sqrt(1.0f - 3.0f / radius + 2.0f * drag) /
 		   ((1.0f + drag) * (1.0f + angular_velocity * h_y) * observer_rate);
 }
@@ -75,7 +75,7 @@ static float4 shade_disk(float3 position, float h_y, float spin,
 	const float radius = length(position);
 	if (radius <= inner || radius >= outer) return float4(0.0f);
 
-	const float angular_velocity = 1.0f / (radius * sqrt(radius) + spin);
+	const float angular_velocity = 1.0f / (powr(radius, 1.5f) + spin);
 	const float angle            = atan2(-position.z, position.x);
 	const float density =
 		disk_turbulence(radius, angle, angular_velocity, frame.disk.w);
@@ -89,7 +89,7 @@ static float4 shade_disk(float3 position, float h_y, float spin,
 	// times the temperature, so g^4 times as bright.
 	const float relative = shift * disk_temperature(radius, inner);
 	const float3 color   = black_body_color(relative * frame.disk.z);
-	const float power    = relative * relative * relative * relative;
+	const float power    = powr(relative, 4.0f);
 
 	const float edge = smoothstep(inner, inner * 1.05f, radius) *
 					   (1.0f - smoothstep(outer * 0.7f, outer, radius));

@@ -32,7 +32,7 @@ static float3 star_layer(float3 direction, float cells, float probability,
 
 	const float3 b      = hash(id + int3(0, 0, 100));
 	const float2 center = cell + 0.2f + 0.6f * a.xy;
-	const float offset  = length(scaled - center) / cells;
+	const float offset  = distance(scaled, center) / cells;
 	// A larger one is as much fainter.
 	const float spread = max(STAR_RADIUS, pixel);
 	const float shrink = STAR_RADIUS / spread;

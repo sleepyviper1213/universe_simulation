@@ -42,8 +42,7 @@ static float hash_x(uint x, uint y, uint z) {
 /// eight corners share what they can.
 static float value_noise(float3 p) {
 	const float3 base = floor(p);
-	const float3 f    = p - base;
-	const float3 w    = f * f * (3.0f - 2.0f * f);
+	const float3 w    = smoothstep(float3(0.0f), float3(1.0f), p - base);
 	const uint3 a     = hash_seed(int3(base));
 	const uint3 b     = a + HASH_FACTOR;
 	const float y0z0  = mix(hash_x(a.x, a.y, a.z), hash_x(b.x, a.y, a.z), w.x);
