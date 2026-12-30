@@ -35,19 +35,28 @@ if(NOT _metal_status EQUAL 0)
         "  xcodebuild -downloadComponent MetalToolchain   # Xcode 26 and newer")
 endif()
 
-set(_shader ${CMAKE_CURRENT_SOURCE_DIR}/shaders/black_hole.metal)
-set(_library ${CMAKE_CURRENT_BINARY_DIR}/black_hole.metallib)
+# Compile the Metal file `source` into the library `output`, and again when it or
+# one of the headers given after it changes. The tests use it too, so that they
+# run the shader code as the application has it.
+function(compile_metal_library output source)
+    add_custom_command(
+        OUTPUT ${output}
+        COMMAND ${XCRUN} -sdk macosx metal -std=metal3.0 -Wall -Wextra -Wno-c++17-extensions
+                -frecord-sources
+                -I ${PROJECT_SOURCE_DIR}/src -o ${output} ${source}
+        DEPENDS ${source} ${ARGN}
+        COMMENT "Compiling ${source}"
+        VERBATIM)
+endfunction()
+
 # -frecord-sources lets Xcode's GPU debugger show the shader's source.
 # Metal 3 is based on C++14, but its compiler accepts the C++17 in shader_types.h,
 # which is also C++.
-add_custom_command(
-    OUTPUT ${_library}
-    COMMAND ${XCRUN} -sdk macosx metal -std=metal3.0 -Wall -Wextra -Wno-c++17-extensions
-            -frecord-sources
-            -I ${PROJECT_SOURCE_DIR}/src -o ${_library} ${_shader}
-    DEPENDS ${_shader} ${CMAKE_CURRENT_SOURCE_DIR}/shader_types.h
-    COMMENT "Compiling black_hole.metal"
-    VERBATIM)
+set(_shader ${CMAKE_CURRENT_SOURCE_DIR}/shaders/black_hole.metal)
+set(_library ${CMAKE_CURRENT_BINARY_DIR}/black_hole.metallib)
+compile_metal_library(${_library} ${_shader}
+    ${CMAKE_CURRENT_SOURCE_DIR}/shaders/light_path.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/shader_types.h)
 add_custom_target(universe_simulation_shaders DEPENDS ${_library})
 # The application packs it into its bundle.
 set_target_properties(universe_simulation_shaders PROPERTIES METAL_LIBRARY ${_library})

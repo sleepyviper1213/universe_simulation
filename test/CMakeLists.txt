@@ -46,4 +46,9 @@ set_tests_properties(verify.abort must.abort expect.abort PROPERTIES
     FAIL_REGULAR_EXPRESSION "continued after"
     TIMEOUT 30)
 
+# The shaders run only where Metal is.
+if(UNIVERSE_SIMULATION_BUILD_APP)
+    add_subdirectory(unit/render)
+endif()
+
 add_subdirectory(fuzz)

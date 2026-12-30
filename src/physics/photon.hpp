@@ -20,7 +20,7 @@
  * an affine one, not the coordinate time, so x' is the tangent of the path and
  * no velocity.
  *
- * render/shaders/black_hole.metal integrates the equation for u instead, in
+ * render/shaders/light_path.h integrates the equation for u instead, in
  * single precision: fewer numbers, and enough to draw with.
  * grazing_energy_drift() tells how accurate its steps are.
  */
