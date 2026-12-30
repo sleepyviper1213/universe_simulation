@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <numeric>
 
 namespace universe_simulation::physics {
 namespace {
@@ -143,7 +144,7 @@ Vector3d launch_momentum(const Vector3d &position, const Vector3d &direction,
 	const double theta  = launch_theta(position);
 	const double cosine = std::cos(theta);
 	const double sine   = std::sin(theta);
-	const double sigma  = r * r + a * a * cosine * cosine;
+	const double sigma  = Eigen::Vector2d(r, a * cosine).squaredNorm();
 	const double delta  = r * r - 2.0 * r + a * a;
 	const double rate   = 1.0 - 2.0 * r / sigma; // of clocks at rest, squared
 	UNIVERSE_SIMULATION_VERIFY(rate > 0.0 && delta > 0.0,
@@ -202,7 +203,7 @@ bool is_captured(const Vector3d &position, const Vector3d &direction,
 	const double spun       = momentum.y() / std::tan(theta);
 	const double about_axis = momentum.y();
 	const double carter =
-		momentum.x() * momentum.x() + spun * spun - height * height;
+		Eigen::Vector2d(momentum.x(), spun).squaredNorm() - height * height;
 
 	const double first  = a * a - about_axis * about_axis - carter;
 	const double second = (about_axis - a) * (about_axis - a) + carter;
@@ -284,7 +285,7 @@ Angle shadow_width(Spin spin, const Position &position,
 		double inside  = 0.0;
 		double outside = std::numbers::pi / 2.0;
 		while (outside - inside > SHADOW_TOLERANCE) {
-			const double middle = 0.5 * (inside + outside);
+			const double middle = std::midpoint(inside, outside);
 			const Vector3d direction =
 				AngleAxisd(sign * middle, axis) * inwards;
 			(is_captured(place, direction, -spin.value()) ? inside : outside) =

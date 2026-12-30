@@ -19,8 +19,9 @@ using mp_units::si::radian;
 /// GM/c^2 in metres, for any mass.
 constexpr Metres gravitational_radius_of(Mass mass) {
 	constexpr auto G = 1.0 * mp_units::iau::constant_of_gravitation;
-	constexpr auto c = 1.0 * mp_units::si::si2019::speed_of_light_in_vacuum;
-	return G * mass / (c * c);
+	constexpr auto c_squared =
+		1.0 * mp_units::square(mp_units::si::si2019::speed_of_light_in_vacuum);
+	return G * mass / c_squared;
 }
 } // namespace
 
@@ -40,7 +41,7 @@ AngularVelocity orbital_angular_velocity(Radius radius) {
 	UNIVERSE_SIMULATION_VERIFY(radius > PHOTON_SPHERE_RADIUS,
 							   "no circular orbits this close in");
 	const double r = in_gravitational_radii(radius);
-	return 1.0 / (r * std::sqrt(r)) * (radian / geometric_time);
+	return std::pow(r, -1.5) * (radian / geometric_time);
 }
 
 CoordinateTime orbital_period(Radius radius) {

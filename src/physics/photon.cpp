@@ -7,6 +7,7 @@
 #include "vec3.hpp"
 
 #include <mp-units/framework.h>
+#include <mp-units/math.h>
 #include <mp-units/systems/isq/base_quantities.h>
 #include <mp-units/systems/si.h>
 
@@ -50,11 +51,10 @@ struct Slope {
 
 /// -3 GM/c^2 h^2 x / r^5
 PathTangentRate tangent_rate_at(const Position &position, Area h_squared) {
-	const auto x         = position - hole_centre;
-	const Length r       = norm(x);
-	const Area r_squared = r * r;
-	return PathTangentRate(x * (-3.0 * geometric_length * h_squared /
-								(r_squared * r_squared * r)));
+	const auto x   = position - hole_centre;
+	const Length r = norm(x);
+	return PathTangentRate(
+		x * (-3.0 * geometric_length * h_squared / mp_units::pow<5>(r)));
 }
 
 /// A point on a light path in its own plane, in units where G = c = M = 1.
@@ -110,14 +110,14 @@ double energy_squared(const PhotonState &state) {
 	const auto &tangent = state.tangent;
 	const auto h        = cross(x, tangent);
 	const Length r      = norm(x);
-	return (dot(tangent, tangent) -
-			SCHWARZSCHILD_RADIUS * dot(h, h) / (r * r * r))
+	return (squared_norm(tangent) -
+			SCHWARZSCHILD_RADIUS * squared_norm(h) / mp_units::pow<3>(r))
 		.numerical_value_in(mp_units::one);
 }
 
 PhotonState advance_photon(const PhotonState &state, PathParameter step) {
-	const auto h         = cross(state.position - hole_centre, state.tangent);
-	const Area h_squared = dot(h, h);
+	const Area h_squared =
+		squared_norm(cross(state.position - hole_centre, state.tangent));
 	return rk4_step(state, step, [h_squared](const PhotonState &at) {
 		return Slope{.tangent      = at.tangent,
 					 .tangent_rate = tangent_rate_at(at.position, h_squared)};

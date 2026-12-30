@@ -4,6 +4,7 @@
 #include "units.hpp"
 #include "vec3.hpp"
 
+#include <Eigen/Core>
 #include <mp-units/math.h>
 #include <mp-units/systems/si.h>
 
@@ -21,7 +22,7 @@ double signed_spin(Spin spin, OrbitSense sense) {
 /// Time in which a circular orbit turns by a radian. Kepler's third law, and
 /// how much the rotating hole drags the orbit along.
 double time_per_radian(double radius, double spin) {
-	return radius * std::sqrt(radius) + spin;
+	return std::pow(radius, 1.5) + spin;
 }
 } // namespace
 
@@ -53,7 +54,7 @@ Radius isco_radius(Spin spin, OrbitSense sense) {
 	const double a    = signed_spin(spin, sense);
 	const double z1   = 1.0 + std::cbrt((1.0 - a) * (1.0 + a)) *
 								  (std::cbrt(1.0 + a) + std::cbrt(1.0 - a));
-	const double z2   = std::sqrt(3.0 * a * a + z1 * z1);
+	const double z2   = std::hypot(std::numbers::sqrt3 * a, z1);
 	const double root = std::sqrt((3.0 - z1) * (3.0 + z1 + 2.0 * z2));
 	return (3.0 + z2 - std::copysign(root, a)) * geometric_length;
 }
@@ -77,7 +78,8 @@ ClockRate clock_rate_at_rest(Spin spin, const Position &position) {
 	const Eigen::Vector3d place = to_eigen(position);
 	const double r              = place.norm();
 	const double height         = spin.value() * place.y() / r;
-	const double squared        = 1.0 - 2.0 * r / (r * r + height * height);
+	const double squared =
+		1.0 - 2.0 * r / Eigen::Vector2d(r, height).squaredNorm();
 	UNIVERSE_SIMULATION_VERIFY(squared >= 0.0,
 							   "nothing rests inside the ergosphere");
 	return std::sqrt(squared);

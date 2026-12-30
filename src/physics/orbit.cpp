@@ -71,8 +71,8 @@ Slope slope_at(const BodyState &state, double energy) {
 	const Length r = norm(x);
 	const auto h   = cross(x, v);
 	const auto relativistic =
-		3.0 * dot(h, h) / square(speed_of_light_in_vacuum);
-	const auto over_r_squared = 1.0 / (r * r);
+		3.0 * squared_norm(h) / square(speed_of_light_in_vacuum);
+	const auto over_r_squared = 1.0 / mp_units::pow<2>(r);
 	const auto pull =
 		GM * over_r_squared / r * (1.0 + relativistic * over_r_squared);
 	return {.velocity      = v,
@@ -138,9 +138,9 @@ double specific_energy(const BodyState &state) {
 	const Length r = norm(x);
 	const auto h   = cross(x, v);
 	const auto excess =
-		dot(v, v) -
-		2.0 * GM / r *
-			(1.0 + dot(h, h) / (r * r) / square(speed_of_light_in_vacuum));
+		squared_norm(v) - 2.0 * GM / r *
+							  (1.0 + squared_norm(h) / mp_units::pow<2>(r) /
+										 square(speed_of_light_in_vacuum));
 	return std::sqrt(
 		1.0 + excess.numerical_value_in(square(speed_of_light_in_vacuum)));
 }

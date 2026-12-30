@@ -42,6 +42,10 @@ public:
 	/// The name mp-units looks for in a vector.
 	[[nodiscard]] double magnitude() const { return value_.norm(); }
 
+	[[nodiscard]] double squared_magnitude() const {
+		return value_.squaredNorm();
+	}
+
 	[[nodiscard]] double dot(const Vec3 &other) const {
 		return value_.dot(other.value_);
 	}
@@ -102,6 +106,16 @@ template <auto Reference>
 norm(const mp_units::quantity<Reference, Vec3> &v) {
 	constexpr auto UNIT = mp_units::get_unit(Reference);
 	return {v.numerical_value_in(UNIT).magnitude(), UNIT};
+}
+
+/// The square of norm().
+template <auto Reference>
+[[nodiscard]] mp_units::quantity<
+	mp_units::square(mp_units::get_unit(Reference))>
+squared_norm(const mp_units::quantity<Reference, Vec3> &v) {
+	constexpr auto UNIT = mp_units::get_unit(Reference);
+	return {v.numerical_value_in(UNIT).squared_magnitude(),
+			mp_units::square(UNIT)};
 }
 
 /// A scalar too.
