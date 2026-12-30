@@ -42,13 +42,13 @@ static float3 star_layer(float3 direction, float cells, float probability,
 		   (glow * (0.15f + 3.0f * pow(b.x, 8.0f)));
 }
 
-static float3 sky(float3 direction, float pixel) {
+static float3 sky(float3 direction, float pixel, NoiseTexture lattice) {
 	const float from_plane =
 		dot(direction, normalize(float3(0.35f, 0.8f, 0.5f)));
 	const float band = exp(-14.0f * from_plane * from_plane);
 	float3 milky_way = float3(0.0f);
 	if (band > 0.01f) { // too dark to see otherwise
-		const float clouds = fractal_noise(direction * 5.0f + 40.0f);
+		const float clouds = fractal_noise(direction * 5.0f + 40.0f, lattice);
 		milky_way =
 			float3(0.85f, 0.75f, 0.7f) * (0.10f * band * clouds * clouds);
 	}

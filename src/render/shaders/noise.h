@@ -1,10 +1,13 @@
-// Noise from hashed lattice points. Metal only.
+// Random numbers at lattice points, and smooth noise in between. Metal only.
 
 #pragma once
+
+#include "render/shader_types.h"
 
 #include <metal_stdlib>
 
 using namespace metal;
+using namespace universe_simulation::render;
 
 constant uint HASH_FACTOR = 1'664'525u;
 
@@ -32,32 +35,29 @@ static float3 hash(int3 cell) {
 	return float3(v >> 8u) * (1.0f / 16777216.0f);
 }
 
-/// The first of the numbers hash() gives, from its seed.
-static float hash_x(uint x, uint y, uint z) {
-	const uint3 v = hash_round(uint3(x, y, z));
-	return float((v.x + v.y * v.z) >> 8u) * (1.0f / 16777216.0f);
-}
+/// Random numbers in [0, 1] at lattice points, which repeat after NOISE_SIZE
+/// points along each axis. The renderer makes them.
+using NoiseTexture = texture3d<float>;
 
-/// Noise is about half the work in a picture, and most of that is hashing: the
-/// eight corners share what they can.
-static float value_noise(float3 p) {
+/// Smooth noise in between. Reading it is much quicker than hashing the eight
+/// corners, which the texture unit blends by itself.
+static float value_noise(float3 p, NoiseTexture lattice) {
+	constexpr sampler blend(filter::linear, address::repeat);
+	const float size  = float(NOISE_SIZE);
 	const float3 base = floor(p);
 	const float3 w    = smoothstep(float3(0.0f), float3(1.0f), p - base);
-	const uint3 a     = hash_seed(int3(base));
-	const uint3 b     = a + HASH_FACTOR;
-	const float y0z0  = mix(hash_x(a.x, a.y, a.z), hash_x(b.x, a.y, a.z), w.x);
-	const float y1z0  = mix(hash_x(a.x, b.y, a.z), hash_x(b.x, b.y, a.z), w.x);
-	const float y0z1  = mix(hash_x(a.x, a.y, b.z), hash_x(b.x, a.y, b.z), w.x);
-	const float y1z1  = mix(hash_x(a.x, b.y, b.z), hash_x(b.x, b.y, b.z), w.x);
-	return mix(mix(y0z0, y1z0, w.y), mix(y0z1, y1z1, w.y), w.z);
+	// Into the first repetition here, where it is exact: p can be large.
+	const float3 cell = fract(base / size);
+	// The value of a texel is that at its centre.
+	return lattice.sample(blend, cell + (w + 0.5f) / size, level(0.0f)).x;
 }
 
 /// Fractal noise in [0, 1), 0.5 on average.
-static float fractal_noise(float3 p) {
+static float fractal_noise(float3 p, NoiseTexture lattice) {
 	float sum       = 0.0f;
 	float amplitude = 0.5f;
 	for (int octave = 0; octave < 4; ++octave) {
-		sum += amplitude * value_noise(p);
+		sum += amplitude * value_noise(p, lattice);
 		p = p * 2.03f + 17.0f;
 		amplitude *= 0.5f;
 	}

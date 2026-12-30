@@ -17,6 +17,7 @@ enum class RenderErrorKind : std::uint8_t {
 	Queue,         ///< No command queue for the tracing.
 	ShaderLibrary, ///< The compiled shaders did not load; `quoted` says why.
 	Pipeline,      ///< A shader was refused; `quoted` says why.
+	Noise,         ///< No memory for the noise of the disk and the sky.
 };
 
 using RenderError = Failure<RenderErrorKind>;

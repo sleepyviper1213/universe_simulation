@@ -18,7 +18,7 @@ constant float STILL_INNER_RADIUS = 6.0f;
 /// Density of the gas, 1 on average. The pattern turns with the gas; two copies
 /// half a period apart take turns, each redrawn while it is invisible.
 static float disk_turbulence(float radius, float angle, float angular_velocity,
-							 float phase) {
+							 float phase, NoiseTexture lattice) {
 	float density = 0.0f;
 	for (int copy = 0; copy < 2; ++copy) {
 		const float shifted = phase + 0.5f * float(copy);
@@ -30,7 +30,8 @@ static float disk_turbulence(float radius, float angle, float angular_velocity,
 			fmod(cycle, TURBULENCE_CYCLES) * 13.0f + 7.0f * float(copy);
 		const float3 p = float3(
 			cos(turned) * 3.0f + seed, sin(turned) * 3.0f, radius * 1.8f);
-		density += (1.0f - abs(2.0f * age - 1.0f)) * fractal_noise(p);
+		density += (1.0f - abs(2.0f * age - 1.0f)) *
+				   fractal_noise(p, lattice);
 	}
 	return 2.0f * density;
 }
@@ -69,7 +70,7 @@ static float disk_redshift(float h_y, float radius, float angular_velocity,
 /// it hides of what lies behind. \p h_y is as for disk_redshift(),
 /// \p spin that of the hole.
 static float4 shade_disk(float3 position, float h_y, float spin,
-						 constant FrameUniforms &frame) {
+						 constant FrameUniforms &frame, NoiseTexture lattice) {
 	const float inner  = frame.disk.x;
 	const float outer  = frame.disk.y;
 	const float radius = length(position);
@@ -78,7 +79,8 @@ static float4 shade_disk(float3 position, float h_y, float spin,
 	const float angular_velocity = 1.0f / (powr(radius, 1.5f) + spin);
 	const float angle            = atan2(-position.z, position.x);
 	const float density =
-		disk_turbulence(radius, angle, angular_velocity, frame.disk.w);
+		disk_turbulence(
+			radius, angle, angular_velocity, frame.disk.w, lattice);
 
 	float shift = 1.0f;
 	if (frame.look.y > 0.5f)

@@ -19,6 +19,7 @@
 #include <expected>
 #include <memory>
 #include <optional>
+#include <random>
 #include <ratio>
 #include <string>
 #include <utility>
@@ -64,6 +65,36 @@ Float4 filled_part(PixelSize filled, PixelSize texture) {
 			.y = static_cast<float>(filled.height) / height,
 			.z = (static_cast<float>(filled.width) - 0.5F) / width,
 			.w = (static_cast<float>(filled.height) - 0.5F) / height};
+}
+
+/// Random numbers for value_noise() in noise.h, the same in every run. Null if
+/// there is no memory for them.
+NS::SharedPtr<MTL::Texture> make_noise(MTL::Device &device) {
+	constexpr std::size_t SIZE = NOISE_SIZE;
+	std::vector<std::uint8_t> values(SIZE * SIZE * SIZE);
+	// Not std::uniform_int_distribution, which differs between libraries.
+	std::mt19937 random; // NOLINT(cert-msc32-c,cert-msc51-cpp): no secret
+	std::ranges::generate(
+		values, [&] { return static_cast<std::uint8_t>(random() >> 24U); });
+
+	const auto descriptor =
+		NS::TransferPtr(MTL::TextureDescriptor::alloc()->init());
+	descriptor->setTextureType(MTL::TextureType3D);
+	descriptor->setPixelFormat(MTL::PixelFormatR8Unorm);
+	descriptor->setWidth(SIZE);
+	descriptor->setHeight(SIZE);
+	descriptor->setDepth(SIZE);
+	descriptor->setUsage(MTL::TextureUsageShaderRead);
+	descriptor->setStorageMode(MTL::StorageModeShared);
+	auto texture = NS::TransferPtr(device.newTexture(descriptor.get()));
+	if (texture)
+		texture->replaceRegion(MTL::Region::Make3D(0, 0, 0, SIZE, SIZE, SIZE),
+							   0,
+							   0,
+							   values.data(),
+							   SIZE,
+							   SIZE * SIZE);
+	return texture;
 }
 
 /// \param rotating Whether it is for a hole that rotates.
@@ -123,6 +154,7 @@ std::string format_as(const RenderError &error) {
 		return fmt::format("cannot load the shaders: {}", error.quoted);
 	case RenderErrorKind::Pipeline:
 		return fmt::format("cannot build a pipeline: {}", error.quoted);
+	case RenderErrorKind::Noise: return "no memory for the noise";
 	}
 	UNIVERSE_SIMULATION_UNREACHABLE();
 }
@@ -182,6 +214,7 @@ struct Renderer::Impl {
 	NS::SharedPtr<MTL::ComputePipelineState> still_pipeline;
 	NS::SharedPtr<MTL::ComputePipelineState> rotating_pipeline;
 	NS::SharedPtr<MTL::RenderPipelineState> composite_pipeline;
+	NS::SharedPtr<MTL::Texture> noise;
 
 	/// Every image for the current window. One is free when only this list
 	/// holds it.
@@ -316,6 +349,7 @@ struct Renderer::Impl {
 		encoder->setBytes(&first, sizeof first, 1);
 		encoder->setBytes(&size, sizeof size, 2);
 		encoder->setTexture(trace->image->texture.get(), 0);
+		encoder->setTexture(noise.get(), 1);
 		encoder->dispatchThreads(
 			MTL::Size::Make(
 				size.width, std::min(trace->rows, size.height - first), 1),
@@ -422,6 +456,10 @@ Renderer::create(const MetalContext &context,
 		make_composite_pipeline(*impl->device.get(), *library.get());
 	if (!composite_pipeline) return std::unexpected(composite_pipeline.error());
 	impl->composite_pipeline = std::move(*composite_pipeline);
+
+	impl->noise = make_noise(*impl->device.get());
+	if (!impl->noise)
+		return std::unexpected(make_error(RenderErrorKind::Noise));
 
 	spdlog::debug("Metal renderer created");
 	return Renderer(std::move(impl));

@@ -5,6 +5,7 @@
 #include "color.h"
 #include "disk.h"
 #include "light_path.h"
+#include "noise.h"
 #include "render/shader_types.h"
 #include "sky.h"
 
@@ -35,6 +36,7 @@ constant float MAX_CRITICAL_IMPACT = 7.5f;
 /// What a path around a hole that does not rotate picks up from the disk.
 struct StillLight {
 	constant FrameUniforms *frame;
+	thread NoiseTexture *lattice;
 	StillStart start;
 	float h_y;         ///< As for disk_redshift().
 	float pixel_width; ///< In impact parameter.
@@ -52,7 +54,8 @@ struct StillLight {
 		const float u = StepCubic(from, to, step).at((crossing - angle) / step);
 		if (u > 0.0f) { // otherwise it escapes first
 			const float3 place = still_direction(start, crossing) / u;
-			const float4 layer = seen * shade_disk(place, h_y, 0.0f, *frame);
+			const float4 layer =
+				seen * shade_disk(place, h_y, 0.0f, *frame, *lattice);
 			color += transmittance * layer.xyz;
 			transmittance *= 1.0f - layer.w;
 		}
@@ -63,10 +66,12 @@ struct StillLight {
 /// The light an observer at rest at \p position sees along \p direction,
 /// followed backwards in time. \p pixel is the angle a pixel covers.
 static float3 trace_still(float3 position, float3 direction, float pixel,
-						  constant FrameUniforms &frame) {
+						  constant FrameUniforms &frame,
+						  NoiseTexture lattice) {
 	const StillStart start = start_still(position, direction);
 	StillLight light;
 	light.frame         = &frame;
+	light.lattice       = &lattice;
 	light.start         = start;
 	light.h_y           = start.radius * start.sine / start.clock_rate *
 				cross(start.outward, start.sideways).y;
@@ -79,13 +84,14 @@ static float3 trace_still(float3 position, float3 direction, float pixel,
 	// still circling the photon sphere is as good as captured.
 	if (end.fate == PathFate::Escaped)
 		light.color += light.transmittance *
-					   sky(still_direction(start, end.angle), pixel);
+					   sky(still_direction(start, end.angle), pixel, lattice);
 	return light.color;
 }
 
 /// What a path around a hole that rotates picks up from the disk.
 struct RotatingLight {
 	constant FrameUniforms *frame;
+	thread NoiseTexture *lattice;
 	float angular_momentum; ///< As h_y of disk_redshift().
 	float pixel_width;      ///< In impact parameter.
 	float3 color;
@@ -98,9 +104,11 @@ struct RotatingLight {
 		if (seen == 0.0f) return false;
 		if (u > 0.0f) {
 			const float4 layer =
-				seen *
-				shade_disk(
-					direction / u, angular_momentum, frame->look.z, *frame);
+				seen * shade_disk(direction / u,
+								  angular_momentum,
+								  frame->look.z,
+								  *frame,
+								  *lattice);
 			color += transmittance * layer.xyz;
 			transmittance *= 1.0f - layer.w;
 		}
@@ -110,12 +118,14 @@ struct RotatingLight {
 
 /// The same for a hole that rotates.
 static float3 trace_rotating(float3 position, float3 direction, float pixel,
-							 constant FrameUniforms &frame) {
+							 constant FrameUniforms &frame,
+							 NoiseTexture lattice) {
 	const RotatingStart start =
 		start_rotating(position, direction, -frame.look.z);
 	const float radius = length(position);
 	RotatingLight light;
 	light.frame            = &frame;
+	light.lattice          = &lattice;
 	light.angular_momentum = start.path.angular_momentum;
 	light.pixel_width      = radius * rsqrt(1.0f - 2.0f / radius) * pixel;
 	light.color            = float3(0.0f);
@@ -123,14 +133,16 @@ static float3 trace_rotating(float3 position, float3 direction, float pixel,
 
 	const RotatingEnd end = follow_rotating(start, frame.look.w, light);
 	if (end.fate == PathFate::Escaped)
-		light.color += light.transmittance * sky(end.direction, pixel);
+		light.color +=
+			light.transmittance * sky(end.direction, pixel, lattice);
 	return light.color;
 }
 
 static float3 trace(float3 position, float3 direction, float pixel,
-					constant FrameUniforms &frame) {
-	return ROTATING ? trace_rotating(position, direction, pixel, frame)
-					: trace_still(position, direction, pixel, frame);
+					constant FrameUniforms &frame, NoiseTexture lattice) {
+	return ROTATING
+			   ? trace_rotating(position, direction, pixel, frame, lattice)
+			   : trace_still(position, direction, pixel, frame, lattice);
 }
 
 /// Whether the pixel around \p direction may show the ring, which is too thin
@@ -184,6 +196,7 @@ kernel void render_black_hole(constant FrameUniforms &frame [[buffer(0)]],
 							  constant uint2 &image_size [[buffer(2)]],
 							  texture2d<float, access::write> output
 							  [[texture(0)]],
+							  NoiseTexture lattice [[texture(1)]],
 							  uint2 in_strip [[thread_position_in_grid]]) {
 	const uint2 pixel = uint2(in_strip.x, in_strip.y + first_row);
 	const float2 size = float2(image_size);
@@ -204,7 +217,8 @@ kernel void render_black_hole(constant FrameUniforms &frame [[buffer(0)]],
 		const float3 light = trace(position,
 								   view_direction(corner + place, size, frame),
 								   angle,
-								   frame);
+								   frame,
+								   lattice);
 		// Tone mapped first: a ray much brighter than white must not outweigh
 		// the others.
 		color += tone_map(light * frame.look.x);

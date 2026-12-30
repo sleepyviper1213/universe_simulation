@@ -53,6 +53,10 @@ SHARED_CONSTANT float TURBULENCE_PERIOD = 180.0F;
 /// a float.
 SHARED_CONSTANT float TURBULENCE_CYCLES = 1024.0F;
 
+/// Lattice points along each axis of the noise before it repeats. A power of
+/// two, by which a float divides exactly.
+SHARED_CONSTANT unsigned NOISE_SIZE = 64;
+
 } // namespace universe_simulation::render
 
 #undef SHARED_CONSTANT
