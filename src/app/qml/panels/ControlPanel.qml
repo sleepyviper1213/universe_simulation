@@ -95,7 +95,7 @@ Panel {
                         onMoved: value => root.simulation.diskTemperature = value
                     }
                     SettingSlider {
-                        label: qsTr("Time rate")
+                        label: qsTr("Playback speed")
                         valueText: qsTr("%1 GM/c³ per s").arg(value.toLocaleString(Qt.locale(), "f", 0))
                         from: 0
                         to: 100
