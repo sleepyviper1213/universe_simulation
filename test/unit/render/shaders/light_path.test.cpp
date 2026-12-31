@@ -104,7 +104,8 @@ Eigen::Vector3d look(const Eigen::Vector3d &outward,
 }
 
 /// Angle from the centre of the hole to the edge of the shadow on the side of
-/// \p sideways, for an observer at \p radius times \p outward.
+/// \p sideways, for an observer at \p radius times \p outward. What moves
+/// outwards at 10 GM/c^2 is past every orbit of light, and escapes.
 double shadow_edge(physics::Spin spin, double radius,
 				   const Eigen::Vector3d &outward,
 				   const Eigen::Vector3d &sideways) {
@@ -112,13 +113,14 @@ double shadow_edge(physics::Spin spin, double radius,
 		physics::position_at(radius * geometric_length, to_direction(outward));
 	double inside  = 0.0;
 	double outside = std::numbers::pi / 2.0;
-	for (int i = 0; i < 20; ++i) {
+	// To a thousandth of the edge or better, as the rays keep clear of it.
+	for (int i = 0; i < 16; ++i) {
 		const double middle = std::midpoint(inside, outside);
 		const auto fate     = physics::trace_rotating_photon(
 								  spin,
 								  position,
 								  to_direction(look(outward, sideways, middle)),
-								  1000.0 * geometric_length)
+								  10.0 * geometric_length)
 								  .fate;
 		(fate == PhotonFate::Escaped ? outside : inside) = middle;
 	}
@@ -290,7 +292,7 @@ TEST_CASE("Light meets the disk where trace_rotating_photon has it",
 				 // Normalized again: a float is off by more than is let pass.
 				 to_direction(to_eigen(rays[i].direction).normalized()),
 				 radius * geometric_length,
-				 2e-4)
+				 5e-4)
 				 .end.position -
 			 physics::hole_centre)
 				.numerical_value_in(geometric_length)

@@ -6,6 +6,7 @@
 #include "physics/units.hpp"
 #include "physics/vec3.hpp"
 
+#include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -27,17 +28,21 @@ using std::numbers::pi;
 
 namespace {
 constexpr physics::Radius FAR = 1e4 * geometric_length;
+/// Outside every orbit of light: what moves outwards here escapes. Enough where
+/// only the fate counts.
+constexpr physics::Radius CLEAR = 10.0 * geometric_length;
 
 /// Look from \p radius on the x axis, \p angle away from the centre towards
 /// +z, in the plane of the equator.
 physics::PhotonPath look_along_equator(Spin spin, double radius, double angle,
-									   double relative_step = 0.01) {
+									   double relative_step          = 0.01,
+									   physics::Radius escape_radius = FAR) {
 	return physics::trace_rotating_photon(
 		spin,
 		physics::position_at(radius * geometric_length,
 							 physics::make_direction(1.0, 0.0, 0.0)),
 		physics::make_direction(-std::cos(angle), 0.0, std::sin(angle)),
-		FAR,
+		escape_radius,
 		relative_step);
 }
 
@@ -45,7 +50,8 @@ physics::PhotonPath look_along_equator(Spin spin, double radius, double angle,
 /// \p outside, which escapes, at which that changes.
 template <typename Look>
 double shadow_edge(double inside, double outside, const Look &look) {
-	for (int i = 0; i < 40; ++i) {
+	// To about 1e-7, well within what the tests ask for.
+	for (int i = 0; i < 24; ++i) {
 		const double middle = std::midpoint(inside, outside);
 		(look(middle).fate == PhotonFate::Escaped ? outside : inside) = middle;
 	}
@@ -114,13 +120,15 @@ TEST_CASE("Without spin light goes as around a Schwarzschild hole",
 			   WithinAbs(0.0, 3e-6));
 }
 
-TEST_CASE("The shadow ends where light circles a rotating hole",
-		  "[rotating_photon]") {
-	const Spin spin{GENERATE(0.0, 0.5, 0.9, 0.998)};
+// A test for each spin, in thousandths, so that CTest runs them side by side.
+TEMPLATE_TEST_CASE_SIG("The shadow ends where light circles a rotating hole",
+					   "[rotating_photon]", ((int SPIN), SPIN), 0, 500, 900,
+					   998) {
+	const Spin spin{SPIN / 1000.0};
 	const double radius = GENERATE(8.0, 40.0);
 	CAPTURE(spin.value(), radius);
 	const auto look = [&](double angle) {
-		return look_along_equator(spin, radius, angle);
+		return look_along_equator(spin, radius, angle, 0.01, CLEAR);
 	};
 	// The side that rotates towards the observer is at +z.
 	const double near_edge = shadow_edge(0.0, pi / 2.0, look);
@@ -169,7 +177,7 @@ TEST_CASE("Seen along the axis the shadow is round", "[rotating_photon]") {
 			physics::make_direction(std::sin(angle) * std::cos(around),
 									-std::cos(angle),
 									std::sin(angle) * std::sin(around)),
-			FAR);
+			CLEAR);
 	});
 	CHECK_THAT(radius * std::sin(edge) / std::sqrt(1.0 - 2.0 / radius),
 			   WithinAbs(2.0 * (1.0 + std::numbers::sqrt2), 1e-4));
@@ -186,10 +194,13 @@ TEST_CASE("Shorter steps hardly change a path", "[rotating_photon]") {
 			   WithinAbs(0.0, 1e-5));
 }
 
-TEST_CASE("The width of the shadow is that of the light that is captured",
-		  "[rotating_photon]") {
-	const Spin spin{GENERATE(0.0, 0.5, 0.998)};
-	const double radius = GENERATE(5.0, 40.0);
+// The same for each spin and distance.
+TEMPLATE_TEST_CASE_SIG(
+	"The width of the shadow is that of the light that is captured",
+	"[rotating_photon]", ((int SPIN, int RADIUS), SPIN, RADIUS), (0, 5),
+	(0, 40), (500, 5), (500, 40), (998, 5), (998, 40)) {
+	const Spin spin{SPIN / 1000.0};
+	const double radius = RADIUS;
 	const double height = GENERATE(0.0, 0.6, 1.0);
 	CAPTURE(spin.value(), radius, height);
 	const double side   = std::sqrt(1.0 - height * height);
@@ -203,7 +214,7 @@ TEST_CASE("The width of the shadow is that of the light that is captured",
 				physics::make_direction(-std::cos(angle) * side,
 										-std::cos(angle) * height,
 										sign * std::sin(angle)),
-				10.0 * geometric_length);
+				CLEAR);
 		});
 	};
 	CHECK_THAT(physics::shadow_width(
