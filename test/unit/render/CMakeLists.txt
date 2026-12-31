@@ -1,5 +1,6 @@
 # Runs shader code on the GPU, in kernels of its own, and compares it with the
-# physics on the CPU. A program apart: it needs Metal.
+# physics on the CPU. A program apart: it needs Metal. The other tests of render
+# are in it too, as that is only built where Metal is.
 set(_shaders ${CMAKE_CURRENT_SOURCE_DIR}/shaders)
 set(_library ${CMAKE_CURRENT_BINARY_DIR}/light_path_test.metallib)
 compile_metal_library(${_library} ${_shaders}/light_path.test.metal
@@ -8,7 +9,9 @@ compile_metal_library(${_library} ${_shaders}/light_path.test.metal
     ${PROJECT_SOURCE_DIR}/src/render/shader_types.h)
 add_custom_target(universe_simulation_test_shaders DEPENDS ${_library})
 
-add_executable(universe_simulation_shader_test shaders/light_path.test.cpp)
+add_executable(universe_simulation_shader_test
+    frame_uniforms.test.cpp
+    shaders/light_path.test.cpp)
 add_dependencies(universe_simulation_shader_test universe_simulation_test_shaders)
 target_compile_definitions(universe_simulation_shader_test PRIVATE
     TEST_SHADER_LIBRARY="${_library}")
