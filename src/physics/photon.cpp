@@ -57,33 +57,13 @@ PathTangentRate tangent_rate_at(const Position &position, Area h_squared) {
 		x * (-3.0 * geometric_length * h_squared / mp_units::pow<5>(r)));
 }
 
-/// A point on a light path in its own plane, in units where G = c = M = 1.
-struct OrbitPoint {
-	double u;     ///< 1/r
-	double slope; ///< Change of u per radian around the hole.
-};
-
-struct OrbitSlope {
-	double u;
-	double slope;
-
-	friend OrbitSlope operator+(const OrbitSlope &a, const OrbitSlope &b) {
-		return {.u = a.u + b.u, .slope = a.slope + b.slope};
-	}
-
-	friend OrbitSlope operator*(const OrbitSlope &rate, double factor) {
-		return {.u = rate.u * factor, .slope = rate.slope * factor};
-	}
-
-	[[nodiscard]] OrbitPoint applied_to(const OrbitPoint &point,
-										double angle) const {
-		return {.u = point.u + u * angle, .slope = point.slope + slope * angle};
-	}
-};
+/// A point on a light path in its own plane, in units where G = c = M = 1: u =
+/// 1/r, and its change per radian around the hole.
+using OrbitPoint = RknState;
 
 /// (E/h)^2, the same all along a path.
 double orbit_energy_squared(const OrbitPoint &at) {
-	return at.slope * at.slope + at.u * at.u * (1.0 - 2.0 * at.u);
+	return at.rate * at.rate + at.value * at.value * (1.0 - 2.0 * at.value);
 }
 } // namespace
 
@@ -149,20 +129,18 @@ double grazing_energy_drift(Radius observer, const OrbitStep &step) {
 				   mp_units::si::radian);
 	const double u = 1.0 / in_gravitational_radii(observer);
 	const OrbitPoint start{
-		.u = u,
-		.slope =
-			u * clock_rate_at_rest(observer).numerical_value_in(mp_units::one) /
-			std::tan(looking)};
+		.value = u,
+		.rate = u *
+				clock_rate_at_rest(observer).numerical_value_in(mp_units::one) /
+				std::tan(looking)};
 
 	OrbitPoint point = start;
-	for (int i = 0; i < MAX_STEPS && point.u > 0.0; ++i) {
+	for (int i = 0; i < MAX_STEPS && point.value > 0.0; ++i) {
 		const double angle =
 			step.max_change /
-			std::max(std::abs(point.slope), step.max_change / step.angle);
-		point = rk4_step(point, angle, [](const OrbitPoint &at) {
-			return OrbitSlope{.u     = at.slope,
-							  .slope = at.u * (3.0 * at.u - 1.0)};
-		});
+			std::max(std::abs(point.rate), step.max_change / step.angle);
+		point = rkn5_step(
+			point, angle, [](double at) { return at * (3.0 * at - 1.0); });
 	}
 	return std::abs(
 		std::sqrt(orbit_energy_squared(point) / orbit_energy_squared(start)) -

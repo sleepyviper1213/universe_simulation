@@ -101,9 +101,9 @@ TEST_CASE("The energy drift shrinks with the step", "[photon]") {
 	CAPTURE(r);
 	const physics::Radius observer = r * geometric_length;
 	const double coarse            = physics::grazing_energy_drift(
-		observer, {.angle = 0.2, .max_change = 0.05});
+		observer, {.angle = 0.3, .max_change = 0.075});
 	const double fine = physics::grazing_energy_drift(
-		observer, {.angle = 0.05, .max_change = 0.0125});
+		observer, {.angle = 0.075, .max_change = 0.01875});
 	CHECK(coarse < 1e-3);
 	CHECK(fine < coarse / 100.0);
 }

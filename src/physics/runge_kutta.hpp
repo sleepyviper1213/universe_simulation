@@ -12,7 +12,8 @@
  * \brief Runge-Kutta methods for state' = slope(state), whatever the state is.
  *
  * RK4 takes the step it is given. RKF45 also estimates the error it made, for
- * a caller that adapts the step.
+ * a caller that adapts the step. RKN5 is for second-order equations in which
+ * the first derivative does not appear.
  */
 namespace universe_simulation::physics {
 
@@ -36,6 +37,40 @@ State rk4_step(const State &state, const Step &step, const SlopeAt &slope_at) {
 	const auto k4 = slope_at(k3.applied_to(state, step));
 	return ((k1 + k2 * 2.0 + k3 * 2.0 + k4) * (1.0 / 6.0))
 		.applied_to(state, step);
+}
+
+/// A number and its rate of change.
+struct RknState {
+	double value;
+	double rate;
+};
+
+/**
+ * \brief Advance the solution of value'' = f(value) by \p step with the
+ * fifth-order Runge-Kutta-Nystrom method of four stages.
+ *
+ * It needs f no more often than RK4 does. Not to be confused with Nystrom's
+ * six-stage method for first-order equations.
+ * \param second_derivative_at Gives f at a value.
+ */
+template <std::invocable<double> F>
+RknState rkn5_step(const RknState &state, double step,
+				   const F &second_derivative_at) {
+	const auto [y, rate] = state;
+	const double square  = step * step;
+	// f after a part of the step, the path being bent by `bend` on the way.
+	const auto f_after = [&](double part, double bend) {
+		return second_derivative_at(y + part * step * rate + square * bend);
+	};
+	const double k1 = second_derivative_at(y);
+	const double k2 = f_after(1.0 / 5.0, k1 / 50.0);
+	const double k3 = f_after(2.0 / 3.0, (7.0 * k2 - k1) / 27.0);
+	const double k4 = f_after(1.0, (21.0 * k1 - 4.0 * k2 + 18.0 * k3) / 70.0);
+	return {.value = y + step * rate +
+					 square * (7.0 * k1 + 50.0 * k2 + 27.0 * k3) / 168.0,
+			.rate  = rate +
+					 step * (14.0 * k1 + 125.0 * k2 + 162.0 * k3 + 35.0 * k4) /
+						 336.0};
 }
 
 namespace detail {

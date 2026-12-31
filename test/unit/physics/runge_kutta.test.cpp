@@ -32,6 +32,16 @@ double rk4_error(double step) {
 	return std::abs(physics::rk4_step(1.0, step, slope_at) - exact(step));
 }
 
+/// After one step along y'' = 6 y^2, which 1 / (1 + t)^2 solves.
+physics::RknState rkn5_errors(double step) {
+	const auto [value, rate] =
+		physics::rkn5_step({.value = 1.0, .rate = -2.0}, step, [](double y) {
+			return 6.0 * y * y;
+		});
+	return {.value = std::abs(value - std::pow(1.0 + step, -2.0)),
+			.rate  = std::abs(rate + 2.0 * std::pow(1.0 + step, -3.0))};
+}
+
 struct Rkf45Errors {
 	double fourth_order;
 	double fifth_order;
@@ -52,6 +62,13 @@ Rkf45Errors rkf45_errors(double step) {
 TEST_CASE("RK4 is of fourth order", "[runge_kutta]") {
 	CHECK_THAT(std::log2(rk4_error(0.02) / rk4_error(0.01)),
 			   WithinRel(5.0, 0.03));
+}
+
+TEST_CASE("RKN5 is of fifth order", "[runge_kutta]") {
+	const auto [value, rate]           = rkn5_errors(0.02);
+	const auto [value_half, rate_half] = rkn5_errors(0.01);
+	CHECK_THAT(std::log2(value / value_half), WithinRel(6.0, 0.05));
+	CHECK_THAT(std::log2(rate / rate_half), WithinRel(6.0, 0.05));
 }
 
 TEST_CASE("RKF45 is of fifth order, with a fourth-order one inside",

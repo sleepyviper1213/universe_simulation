@@ -92,8 +92,8 @@ PhotonPath trace_photon(PhotonState state, Radius escape_radius,
  * \brief Relative change of the conserved energy over a whole path, for light
  * that just misses the shadow as seen from \p observer: the hardest to follow.
  *
- * Integrates the equation for u, as the renderer does. The energy squared, over
- * h^2, is then u'^2 + u^2 (1 - 2u).
+ * Integrates the equation for u by the method the renderer uses. The energy
+ * squared, over h^2, is then u'^2 + u^2 (1 - 2u).
  * \pre \p observer is outside the photon sphere and \p step positive.
  */
 double grazing_energy_drift(Radius observer, const OrbitStep &step);

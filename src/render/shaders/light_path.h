@@ -17,8 +17,8 @@ constant int MAX_STEPS              = 200;
 /// As ANGLE_STEP and MAX_INVERSE_RADIUS_STEP, for a hole that rotates. A step
 /// costs more there, and these still keep the error of a direction below the
 /// size of a pixel.
-constant float ROTATING_ANGLE_STEP              = 0.3f;
-constant float MAX_ROTATING_INVERSE_RADIUS_STEP = 0.08f;
+constant float ROTATING_ANGLE_STEP              = 0.45f;
+constant float MAX_ROTATING_INVERSE_RADIUS_STEP = 0.12f;
 
 // ---------------------------------------------------------------------------
 // Each path stays in a plane, where u = 1/r obeys u'' = 3u^2 - u, the prime
@@ -48,21 +48,26 @@ static Bending still_bending() {
 	return bending;
 }
 
-/// One fourth-order Runge-Kutta step.
+/// One step of the fifth-order Runge-Kutta-Nystrom method, for equations like
+/// this one in which the slope does not appear. It costs as much as a
+/// fourth-order Runge-Kutta step. See rkn5_step() in physics/runge_kutta.hpp,
+/// which has a test.
 static PathPoint advance_path(PathPoint p, Bending bending, float step) {
-	const float half_step = 0.5f * step;
-	const float bend1     = bending.at(p.u);
-	const float slope2    = p.slope + bend1 * half_step;
-	const float bend2     = bending.at(p.u + p.slope * half_step);
-	const float slope3    = p.slope + bend2 * half_step;
-	const float bend3     = bending.at(p.u + slope2 * half_step);
-	const float slope4    = p.slope + bend3 * step;
-	const float bend4     = bending.at(p.u + slope3 * step);
+	const float square = step * step;
+	const float bend1  = bending.at(p.u);
+	const float bend2 =
+		bending.at(p.u + p.slope * (step / 5.0f) + bend1 * (square / 50.0f));
+	const float bend3 = bending.at(p.u + p.slope * (step / 1.5f) +
+								   (7.0f * bend2 - bend1) * (square / 27.0f));
+	const float bend4 = bending.at(
+		p.u + p.slope * step +
+		(21.0f * bend1 - 4.0f * bend2 + 18.0f * bend3) * (square / 70.0f));
 	PathPoint next;
-	next.u =
-		p.u + (p.slope + 2.0f * (slope2 + slope3) + slope4) * (step / 6.0f);
-	next.slope =
-		p.slope + (bend1 + 2.0f * (bend2 + bend3) + bend4) * (step / 6.0f);
+	next.u = p.u + p.slope * step +
+			 (7.0f * bend1 + 50.0f * bend2 + 27.0f * bend3) * (square / 168.0f);
+	next.slope = p.slope + (14.0f * bend1 + 125.0f * bend2 + 162.0f * bend3 +
+							35.0f * bend4) *
+							   (step / 336.0f);
 	return next;
 }
 
@@ -107,28 +112,28 @@ struct StillStart {
 	float3 outward;  ///< From the centre of the hole to the observer.
 	float3 sideways; ///< At right angles to it, the way the ray heads.
 	PathPoint point;
-	float radius; ///< Of the observer.
-	float sine;   ///< Of the angle between the ray and outward.
+	float radius;    ///< Of the observer.
+	float sine;      ///< Of the angle between the ray and outward.
 	float clock_rate;
 };
 
 /// The path that an observer at rest at \p position sees along \p direction.
 static StillStart start_still(float3 position, float3 direction) {
 	StillStart start;
-	start.radius         = length(position);
-	start.outward        = normalize(position);
-	const float cosine   = dot(direction, start.outward);
-	const float3 across  = direction - cosine * start.outward;
-	start.sine           = max(length(across), 1e-6f);
-	start.sideways       = across / start.sine;
-	start.clock_rate     = sqrt(1.0f - HORIZON_RADIUS / start.radius);
-	start.point.u        = 1.0f / start.radius;
-	start.point.slope    = -start.point.u * start.clock_rate * cosine / start.sine;
+	start.radius        = length(position);
+	start.outward       = normalize(position);
+	const float cosine  = dot(direction, start.outward);
+	const float3 across = direction - cosine * start.outward;
+	start.sine          = max(length(across), 1e-6f);
+	start.sideways      = across / start.sine;
+	start.clock_rate    = sqrt(1.0f - HORIZON_RADIUS / start.radius);
+	start.point.u       = 1.0f / start.radius;
+	start.point.slope = -start.point.u * start.clock_rate * cosine / start.sine;
 	return start;
 }
 
-/// The direction from the centre of the hole, \p angle along the path. Where the
-/// path has escaped, also the direction the light comes from.
+/// The direction from the centre of the hole, \p angle along the path. Where
+/// the path has escaped, also the direction the light comes from.
 static float3 still_direction(StillStart start, float angle) {
 	float cosine;
 	const float sine = sincos(angle, cosine);
@@ -230,20 +235,24 @@ struct Bearing {
 
 /// The same method as in advance_path().
 static Bearing advance_bearing(Bearing p, RotatingPath path, float step) {
-	const float half_step = 0.5f * step;
-	const float3 swerve1  = path.swerve(p.direction);
-	const float3 slope2   = p.slope + swerve1 * half_step;
-	const float3 swerve2  = path.swerve(p.direction + p.slope * half_step);
-	const float3 slope3   = p.slope + swerve2 * half_step;
-	const float3 swerve3  = path.swerve(p.direction + slope2 * half_step);
-	const float3 slope4   = p.slope + swerve3 * step;
-	const float3 swerve4  = path.swerve(p.direction + slope3 * step);
+	const float square   = step * step;
+	const float3 swerve1 = path.swerve(p.direction);
+	const float3 swerve2 = path.swerve(p.direction + p.slope * (step / 5.0f) +
+									   swerve1 * (square / 50.0f));
+	const float3 swerve3 =
+		path.swerve(p.direction + p.slope * (step / 1.5f) +
+					(7.0f * swerve2 - swerve1) * (square / 27.0f));
+	const float3 swerve4 =
+		path.swerve(p.direction + p.slope * step +
+					(21.0f * swerve1 - 4.0f * swerve2 + 18.0f * swerve3) *
+						(square / 70.0f));
 	Bearing next;
-	next.direction =
-		p.direction +
-		(p.slope + 2.0f * (slope2 + slope3) + slope4) * (step / 6.0f);
-	next.slope = p.slope + (swerve1 + 2.0f * (swerve2 + swerve3) + swerve4) *
-							   (step / 6.0f);
+	next.direction = p.direction + p.slope * step +
+					 (7.0f * swerve1 + 50.0f * swerve2 + 27.0f * swerve3) *
+						 (square / 168.0f);
+	next.slope     = p.slope + (14.0f * swerve1 + 125.0f * swerve2 +
+								162.0f * swerve3 + 35.0f * swerve4) *
+								   (step / 336.0f);
 	return next;
 }
 
@@ -401,9 +410,10 @@ static RotatingEnd follow_rotating(RotatingStart start, float capture_u,
 		turned    = next_turned;
 		turn_rate = next_turn_rate;
 		if (escaped) {
-			bearing       = advance_bearing(bearing, path, part * step);
-			end.direction = turn_about_axis(normalize(bearing.direction), turned);
-			end.fate      = PathFate::Escaped;
+			bearing = advance_bearing(bearing, path, part * step);
+			end.direction =
+				turn_about_axis(normalize(bearing.direction), turned);
+			end.fate = PathFate::Escaped;
 			break;
 		}
 		if (next.u > capture_u && next.slope > 0.0f) {
