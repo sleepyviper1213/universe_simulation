@@ -3,9 +3,9 @@
 // disk lies in the plane y = 0 and turns counter-clockwise seen from +y.
 
 #include "color.h"
-#include "disk.h"
 #include "light_path.h"
 #include "noise.h"
+#include "ray_record.h"
 #include "render/shader_types.h"
 #include "sky.h"
 
@@ -32,117 +32,105 @@ constant float COARSE_PIXEL = 0.008f;
 /// Light aimed farther from the centre than this is never near to circling the
 /// hole, however that rotates.
 constant float MAX_CRITICAL_IMPACT = 7.5f;
+/// Light aimed closer than this at a hole that does not rotate is captured, if
+/// it heads inwards: the square root of 27, rounded down.
+constant float CRITICAL_IMPACT = 5.196f;
 
-/// What a path around a hole that does not rotate picks up from the disk.
-struct StillLight {
+/// How much shows of the disk where a path meets it after \p angle around the
+/// hole. A ring too thin for the rays of a pixel would break into dots, so it
+/// fades out before that. \p pixel_width is in impact parameter.
+static float ring_visibility(float angle, float pixel_width) {
+	const float ring = RING_WIDTH * exp(2.0f * M_PI_F - angle);
+	return smoothstep(0.15f, 0.4f, ring / pixel_width);
+}
+
+/// Notes where a path around a hole that does not rotate crosses the disk.
+struct StillCrossings {
 	constant FrameUniforms *frame;
-	thread NoiseTexture *lattice;
+	thread RayRecord *ray;
 	StillStart start;
-	float h_y;         ///< As for disk_redshift().
 	float pixel_width; ///< In impact parameter.
-	float3 color;
-	float transmittance;
 
 	/// See follow_still().
 	bool meet(PathPoint from, PathPoint to, float step, float angle,
 			  float crossing) {
-		// A ring too thin for the rays of a pixel would break into dots, so it
-		// fades out before that.
-		const float ring = RING_WIDTH * exp(2.0f * M_PI_F - crossing);
-		const float seen = smoothstep(0.15f, 0.4f, ring / pixel_width);
+		const float seen = ring_visibility(crossing, pixel_width);
 		if (seen == 0.0f) return false;
 		const float u = StepCubic(from, to, step).at((crossing - angle) / step);
-		if (u > 0.0f) { // otherwise it escapes first
-			const float3 place = still_direction(start, crossing) / u;
-			const float4 layer =
-				seen * shade_disk(place, h_y, 0.0f, *frame, *lattice);
-			color += transmittance * layer.xyz;
-			transmittance *= 1.0f - layer.w;
-		}
+		if (u > 0.0f) // otherwise it escapes first
+			ray->add(still_direction(start, crossing).xz / u, seen, *frame);
 		return true;
 	}
 };
 
-/// The light an observer at rest at \p position sees along \p direction,
-/// followed backwards in time. \p pixel is the angle a pixel covers.
-static float3 trace_still(float3 position, float3 direction, float pixel,
-						  constant FrameUniforms &frame,
-						  NoiseTexture lattice) {
+/// What the light meets that an observer at rest at \p position sees along
+/// \p direction, followed backwards in time. \p pixel is the angle a pixel
+/// covers.
+static RayRecord trace_still(float3 position, float3 direction, float pixel,
+							 constant FrameUniforms &frame,
+							 NoiseTexture lattice) {
 	const StillStart start = start_still(position, direction);
-	StillLight light;
-	light.frame         = &frame;
-	light.lattice       = &lattice;
-	light.start         = start;
-	light.h_y           = start.radius * start.sine / start.clock_rate *
-				cross(start.outward, start.sideways).y;
-	light.pixel_width   = start.radius / start.clock_rate * pixel;
-	light.color         = float3(0.0f);
-	light.transmittance = 1.0f;
+	const float impact     = start.radius * start.sine / start.clock_rate;
+	RayRecord ray =
+		start_record(impact * cross(start.outward, start.sideways).y);
+	StillCrossings crossings;
+	crossings.frame       = &frame;
+	crossings.ray         = &ray;
+	crossings.start       = start;
+	crossings.pixel_width = start.radius / start.clock_rate * pixel;
 
-	const StillEnd end = follow_still(start, light);
+	// Light that is bound to be captured is done with the disk at its inner
+	// edge.
+	float capture_u = 1.0f / PHOTON_SPHERE_RADIUS;
+	if (impact < CRITICAL_IMPACT)
+		capture_u = min(capture_u, 1.0f / frame.disk.x);
+
+	const StillEnd end = follow_still(start, capture_u, crossings);
 	// Here and not in the loop, so that neighbouring rays do it together. One
 	// still circling the photon sphere is as good as captured.
 	if (end.fate == PathFate::Escaped)
-		light.color += light.transmittance *
-					   sky(still_direction(start, end.angle), pixel, lattice);
-	return light.color;
+		ray.sky = sky(still_direction(start, end.angle), pixel, lattice);
+	return ray;
 }
 
-/// What a path around a hole that rotates picks up from the disk.
-struct RotatingLight {
+/// Notes where a path around a hole that rotates crosses the disk.
+struct RotatingCrossings {
 	constant FrameUniforms *frame;
-	thread NoiseTexture *lattice;
-	float angular_momentum; ///< As h_y of disk_redshift().
-	float pixel_width;      ///< In impact parameter.
-	float3 color;
-	float transmittance;
+	thread RayRecord *ray;
+	float pixel_width; ///< In impact parameter.
 
 	/// See follow_rotating().
 	bool meet(float angle, float u, float3 direction) {
-		const float ring = RING_WIDTH * exp(2.0f * M_PI_F - angle);
-		const float seen = smoothstep(0.15f, 0.4f, ring / pixel_width);
+		const float seen = ring_visibility(angle, pixel_width);
 		if (seen == 0.0f) return false;
-		if (u > 0.0f) {
-			const float4 layer =
-				seen * shade_disk(direction / u,
-								  angular_momentum,
-								  frame->look.z,
-								  *frame,
-								  *lattice);
-			color += transmittance * layer.xyz;
-			transmittance *= 1.0f - layer.w;
-		}
+		if (u > 0.0f) ray->add(direction.xz / u, seen, *frame);
 		return true;
 	}
 };
 
 /// The same for a hole that rotates.
-static float3 trace_rotating(float3 position, float3 direction, float pixel,
-							 constant FrameUniforms &frame,
-							 NoiseTexture lattice) {
+static RayRecord trace_rotating(float3 position, float3 direction, float pixel,
+								constant FrameUniforms &frame,
+								NoiseTexture lattice) {
 	const RotatingStart start =
 		start_rotating(position, direction, -frame.look.z);
 	const float radius = length(position);
-	RotatingLight light;
-	light.frame            = &frame;
-	light.lattice          = &lattice;
-	light.angular_momentum = start.path.angular_momentum;
-	light.pixel_width      = radius * rsqrt(1.0f - 2.0f / radius) * pixel;
-	light.color            = float3(0.0f);
-	light.transmittance    = 1.0f;
+	RayRecord ray      = start_record(start.path.angular_momentum);
+	RotatingCrossings crossings;
+	crossings.frame       = &frame;
+	crossings.ray         = &ray;
+	crossings.pixel_width = radius * rsqrt(1.0f - 2.0f / radius) * pixel;
 
-	const RotatingEnd end = follow_rotating(start, frame.look.w, light);
+	const RotatingEnd end = follow_rotating(start, frame.look.w, crossings);
 	if (end.fate == PathFate::Escaped)
-		light.color +=
-			light.transmittance * sky(end.direction, pixel, lattice);
-	return light.color;
+		ray.sky = sky(end.direction, pixel, lattice);
+	return ray;
 }
 
-static float3 trace(float3 position, float3 direction, float pixel,
-					constant FrameUniforms &frame, NoiseTexture lattice) {
-	return ROTATING
-			   ? trace_rotating(position, direction, pixel, frame, lattice)
-			   : trace_still(position, direction, pixel, frame, lattice);
+static RayRecord trace(float3 position, float3 direction, float pixel,
+					   constant FrameUniforms &frame, NoiseTexture lattice) {
+	return ROTATING ? trace_rotating(position, direction, pixel, frame, lattice)
+					: trace_still(position, direction, pixel, frame, lattice);
 }
 
 /// Whether the pixel around \p direction may show the ring, which is too thin
@@ -189,6 +177,55 @@ static float3 view_direction(float2 at, float2 size,
 					 plane.y * frame.camera_up.xyz);
 }
 
+/// What a pixel of an image has to know about where it is.
+struct Pixel {
+	uint2 place;
+	float2 size; ///< Of the image, in pixels.
+	float angle; ///< That it covers.
+};
+
+static Pixel locate(uint2 in_strip, uint first_row, uint2 image_size,
+					constant FrameUniforms &frame) {
+	Pixel pixel;
+	pixel.place = uint2(in_strip.x, in_strip.y + first_row);
+	pixel.size  = float2(image_size);
+	pixel.angle = 2.0f * frame.camera_position.w / pixel.size.y;
+	return pixel;
+}
+
+/// The ray through the point \p within of \p pixel, from 0 to 1 each way.
+static RayRecord trace_through(Pixel pixel, float2 within,
+							   constant FrameUniforms &frame,
+							   NoiseTexture lattice) {
+	return trace(
+		frame.camera_position.xyz,
+		view_direction(float2(pixel.place) + within, pixel.size, frame),
+		pixel.angle,
+		frame,
+		lattice);
+}
+
+static float3 shade(const thread RayRecord &ray, constant FrameUniforms &frame,
+					NoiseTexture lattice) {
+	return tone_map(shade(ray, ROTATING ? frame.look.z : 0.0f, frame, lattice) *
+					frame.look.x);
+}
+
+/// Colour of a pixel on the ring, from rays spread evenly over it.
+static float3 shade_ring(Pixel pixel, constant FrameUniforms &frame,
+						 NoiseTexture lattice) {
+	float3 color = float3(0.0f);
+	for (int i = 0; i < RING_RAYS; ++i) {
+		const float2 within = float2((float(i) + 0.5f) / float(RING_RAYS),
+									 fract(0.5f + float(i) * 0.618034f));
+		const RayRecord ray = trace_through(pixel, within, frame, lattice);
+		// Tone mapped first: a ray much brighter than white must not outweigh
+		// the others.
+		color += shade(ray, frame, lattice);
+	}
+	return color / float(RING_RAYS);
+}
+
 /// Traces a strip of the image, starting at \p first_row. The image fills the
 /// top left corner of \p output.
 kernel void render_black_hole(constant FrameUniforms &frame [[buffer(0)]],
@@ -198,32 +235,19 @@ kernel void render_black_hole(constant FrameUniforms &frame [[buffer(0)]],
 							  [[texture(0)]],
 							  NoiseTexture lattice [[texture(1)]],
 							  uint2 in_strip [[thread_position_in_grid]]) {
-	const uint2 pixel = uint2(in_strip.x, in_strip.y + first_row);
-	const float2 size = float2(image_size);
-	const float angle = 2.0f * frame.camera_position.w / size.y; // of a pixel
-	const float3 position = frame.camera_position.xyz;
-	const float2 corner   = float2(pixel);
+	const Pixel pixel = locate(in_strip, first_row, image_size, frame);
+	const float3 centre =
+		view_direction(float2(pixel.place) + 0.5f, pixel.size, frame);
 
-	const int rays =
-		on_ring(
-			position, view_direction(corner + 0.5f, size, frame), angle, frame)
-			? RING_RAYS
-			: 1;
-	float3 color = float3(0.0f);
-	for (int i = 0; i < rays; ++i) {
-		// Spread evenly over the pixel; a single one goes through its centre.
-		const float2 place = float2((float(i) + 0.5f) / float(rays),
-									fract(0.5f + float(i) * 0.618034f));
-		const float3 light = trace(position,
-								   view_direction(corner + place, size, frame),
-								   angle,
-								   frame,
-								   lattice);
-		// Tone mapped first: a ray much brighter than white must not outweigh
-		// the others.
-		color += tone_map(light * frame.look.x);
+	float3 color;
+	if (on_ring(frame.camera_position.xyz, centre, pixel.angle, frame)) {
+		color = shade_ring(pixel, frame, lattice);
+	} else {
+		const RayRecord ray =
+			trace_through(pixel, float2(0.5f), frame, lattice);
+		color = shade(ray, frame, lattice);
 	}
-	output.write(float4(encode_srgb(color / float(rays)), 1.0f), pixel);
+	output.write(float4(encode_srgb(color), 1.0f), pixel.place);
 }
 
 // ---------------------------------------------------------------------------

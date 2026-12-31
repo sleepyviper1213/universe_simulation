@@ -149,12 +149,15 @@ struct StillEnd {
 
 /**
  * \brief Follow a path until it escapes or is bound to cross the horizon.
+ * \param capture_u Going inwards past this 1/r, the path does not matter any
+ * more. At most that of the photon sphere, from where there is no way back.
  * \param disk Its `bool meet(PathPoint from, PathPoint to, float step, float
  * angle, float crossing)` is called for each step, from \p angle on, in which
  * the path meets the plane of the disk at \p crossing. False gives the path up.
  */
 template <typename Disk>
-static StillEnd follow_still(StillStart start, thread Disk &disk) {
+static StillEnd follow_still(StillStart start, float capture_u,
+							 thread Disk &disk) {
 	PathPoint point = start.point;
 	float angle     = 0.0f; // from outward towards sideways
 	float crossing  = first_disk_crossing(start.outward, start.sideways);
@@ -181,8 +184,7 @@ static StillEnd follow_still(StillStart start, thread Disk &disk) {
 			angle += StepCubic(point, next, step).root() * step;
 			break;
 		}
-		// Inwards inside the photon sphere: no way back, and no disk there.
-		if (next.u > 1.0f / PHOTON_SPHERE_RADIUS && next.slope > 0.0f) {
+		if (next.u > capture_u && next.slope > 0.0f) {
 			end.fate = PathFate::Captured;
 			break;
 		}

@@ -29,7 +29,7 @@ kernel void trace_still_rays(device const TestRay *rays [[buffer(0)]],
 	const StillStart start =
 		start_still(rays[i].position.xyz, rays[i].direction.xyz);
 	NoDisk disk;
-	const StillEnd end = follow_still(start, disk);
+	const StillEnd end = follow_still(start, 1.0f / PHOTON_SPHERE_RADIUS, disk);
 	results[i].direction =
 		float4(still_direction(start, end.angle), float(int(end.fate)));
 	results[i].crossing = float4(0.0f);

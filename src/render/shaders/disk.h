@@ -17,21 +17,26 @@ constant float STILL_INNER_RADIUS = 6.0f;
 
 /// Density of the gas, 1 on average. The pattern turns with the gas; two copies
 /// half a period apart take turns, each redrawn while it is invisible.
-static float disk_turbulence(float radius, float angle, float angular_velocity,
-							 float phase, NoiseTexture lattice) {
+/// \param bearing Cosine and sine of the angle around the disk.
+static float disk_turbulence(float radius, float2 bearing,
+							 float angular_velocity, float phase,
+							 NoiseTexture lattice) {
 	float density = 0.0f;
 	for (int copy = 0; copy < 2; ++copy) {
 		const float shifted = phase + 0.5f * float(copy);
 		const float cycle   = floor(shifted);
 		const float age     = fract(shifted);
-		const float turned =
-			angle - angular_velocity * (age - 0.5f) * TURBULENCE_PERIOD;
+		// How far the gas has turned since, which is taken back.
+		float c;
+		const float s =
+			sincos(angular_velocity * (age - 0.5f) * TURBULENCE_PERIOD, c);
+		const float2 origin = float2(c * bearing.x + s * bearing.y,
+									 c * bearing.y - s * bearing.x);
 		const float seed =
 			fmod(cycle, TURBULENCE_CYCLES) * 13.0f + 7.0f * float(copy);
-		const float3 p = float3(
-			cos(turned) * 3.0f + seed, sin(turned) * 3.0f, radius * 1.8f);
-		density += (1.0f - abs(2.0f * age - 1.0f)) *
-				   fractal_noise(p, lattice);
+		const float3 p =
+			float3(origin.x * 3.0f + seed, origin.y * 3.0f, radius * 1.8f);
+		density += (1.0f - abs(2.0f * age - 1.0f)) * fractal_noise(p, lattice);
 	}
 	return 2.0f * density;
 }
@@ -66,21 +71,20 @@ static float disk_redshift(float h_y, float radius, float angular_velocity,
 		   ((1.0f + drag) * (1.0f + angular_velocity * h_y) * observer_rate);
 }
 
-/// Light the disk adds where a ray crosses it at \p position, and in w how much
-/// it hides of what lies behind. \p h_y is as for disk_redshift(),
-/// \p spin that of the hole.
-static float4 shade_disk(float3 position, float h_y, float spin,
+/// Light the disk adds where a ray crosses it at \p place, given by x and z,
+/// and in w how much it hides of what lies behind. \p h_y is as for
+/// disk_redshift(), \p spin that of the hole.
+static float4 shade_disk(float2 place, float h_y, float spin,
 						 constant FrameUniforms &frame, NoiseTexture lattice) {
 	const float inner  = frame.disk.x;
 	const float outer  = frame.disk.y;
-	const float radius = length(position);
+	const float radius = length(place);
 	if (radius <= inner || radius >= outer) return float4(0.0f);
 
 	const float angular_velocity = 1.0f / (powr(radius, 1.5f) + spin);
-	const float angle            = atan2(-position.z, position.x);
-	const float density =
-		disk_turbulence(
-			radius, angle, angular_velocity, frame.disk.w, lattice);
+	const float2 bearing         = float2(place.x, -place.y) / radius;
+	const float density          = disk_turbulence(
+		radius, bearing, angular_velocity, frame.disk.w, lattice);
 
 	float shift = 1.0f;
 	if (frame.look.y > 0.5f)
