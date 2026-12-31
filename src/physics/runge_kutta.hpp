@@ -5,7 +5,9 @@
 #include <cmath>
 #include <concepts>
 #include <cstddef>
+#include <numeric>
 #include <span>
+#include <type_traits>
 
 /**
  * \file
@@ -27,11 +29,17 @@ concept SlopeOf =
 		{ slope.applied_to(state, step) } -> std::same_as<State>;
 	};
 
+/// A function that gives the slope at a \p State.
+template <typename F, typename State, typename Step>
+concept SlopeFunction =
+	std::regular_invocable<const F &, const State &> &&
+	SlopeOf<std::invoke_result_t<const F &, const State &>, State, Step>;
+
 /// Advance \p state by \p step with the classical fourth-order method.
 /// \param slope_at Gives the slope at a state.
-template <typename State, typename Step, typename SlopeAt>
+template <typename State, typename Step, SlopeFunction<State, Step> SlopeAt>
 State rk4_step(const State &state, const Step &step, const SlopeAt &slope_at) {
-	const SlopeOf<State, Step> auto k1 = slope_at(state);
+	const auto k1 = slope_at(state);
 	const auto k2 = slope_at(k1.applied_to(state, step / 2.0));
 	const auto k3 = slope_at(k2.applied_to(state, step / 2.0));
 	const auto k4 = slope_at(k3.applied_to(state, step));
@@ -107,10 +115,11 @@ inline constexpr std::array<double, RKF45_STAGES> RKF45_DIFFERENCE{
 /// The sum of \p slopes, each times its weight. Further weights are ignored.
 template <typename Slope>
 Slope weigh(std::span<const Slope> slopes, std::span<const double> weights) {
-	Slope sum = slopes[0] * weights[0];
-	for (std::size_t i = 1; i < slopes.size(); ++i)
-		sum = sum + slopes[i] * weights[i];
-	return sum;
+	// Starts from the first product, as a slope has no zero to start from.
+	return std::inner_product(slopes.begin() + 1,
+							  slopes.end(),
+							  weights.begin() + 1,
+							  slopes[0] * weights[0]);
 }
 } // namespace detail
 
@@ -126,8 +135,10 @@ struct Rkf45Slopes {
  * \param first The slope at \p state: the same for every step tried from it.
  * \param slope_at Gives the slope at a state.
  */
-template <typename State, typename Step, typename SlopeAt,
-		  SlopeOf<State, Step> Slope>
+template <typename State, typename Step, SlopeOf<State, Step> Slope,
+		  SlopeFunction<State, Step> SlopeAt>
+	requires std::same_as<std::invoke_result_t<const SlopeAt &, const State &>,
+						  Slope>
 Rkf45Slopes<Slope> rkf45_slopes(const State &state, const Slope &first,
 								const Step &step, const SlopeAt &slope_at) {
 	std::array<Slope, detail::RKF45_STAGES> slopes{first};
