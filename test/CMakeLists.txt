@@ -9,6 +9,7 @@ add_executable(universe_simulation_unit_test
     unit/physics/photon.test.cpp
     unit/physics/roche.test.cpp
     unit/physics/rotating_black_hole.test.cpp
+    unit/physics/rotating_orbit.test.cpp
     unit/physics/rotating_photon.test.cpp
     unit/physics/runge_kutta.test.cpp
     unit/scene/auto_scale.test.cpp

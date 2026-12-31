@@ -7,6 +7,7 @@ add_library(universe_simulation_physics STATIC
     photon.cpp
     roche.cpp
     rotating_black_hole.cpp
+    rotating_orbit.cpp
     rotating_photon.cpp)
 add_library(universe_simulation::physics ALIAS universe_simulation_physics)
 set_target_properties(universe_simulation_physics PROPERTIES EXPORT_NAME physics)
