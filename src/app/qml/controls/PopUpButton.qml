@@ -9,9 +9,20 @@ import UniverseSimulation
 ComboBox {
     id: root
 
+    /// Shown when the pointer rests on it.
+    property string help: ""
+
     implicitHeight: Theme.controlHeight
     leftPadding: 10
     rightPadding: 28
+
+    HoverHandler {
+        id: hover
+    }
+    HelpTip {
+        hovered: hover.hovered && !root.popup.visible
+        text: root.help
+    }
 
     background: Rectangle {
         radius: Theme.controlRadius

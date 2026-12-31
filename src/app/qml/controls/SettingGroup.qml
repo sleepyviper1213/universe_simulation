@@ -24,6 +24,11 @@ ColumnLayout {
         Accessible.name: root.expanded ? qsTr("Fold %1").arg(root.title) : qsTr("Unfold %1").arg(root.title)
         onClicked: root.expanded = !root.expanded
 
+        HelpTip {
+            hovered: header.hovered
+            text: header.Accessible.name
+        }
+
         background: Rectangle {
             radius: Theme.controlRadius
             color: "transparent"

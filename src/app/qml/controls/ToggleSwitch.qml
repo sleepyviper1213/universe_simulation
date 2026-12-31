@@ -7,9 +7,20 @@ import UniverseSimulation
 AbstractButton {
     id: root
 
+    /// Shown when the pointer rests on it.
+    property string help: ""
+
     checkable: true
     Layout.fillWidth: true
     implicitHeight: 28
+
+    HoverHandler {
+        id: hover
+    }
+    HelpTip {
+        hovered: hover.hovered
+        text: root.help
+    }
 
     contentItem: RowLayout {
         Label {

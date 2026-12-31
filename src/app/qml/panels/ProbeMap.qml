@@ -35,6 +35,16 @@ Rectangle {
     readonly property color lightOrbitColor: "#ffc02e"
     readonly property color stableOrbitColor: "#35b6f2"
 
+    readonly property string horizonHelp: qsTr("The event horizon. Nothing gets out from inside it, not even light.")
+    readonly property string lightOrbitHelp: qsTr("Here gravity bends light so much that it can circle the hole. The orbit is not stable.")
+    readonly property string stableOrbitHelp: qsTr("The innermost stable circular orbit. Closer in, a small push is enough to make an orbiting body fall in.")
+    readonly property string probeHelp: qsTr("The probe. It sends light straight away from the hole. 1 Rs is the Schwarzschild radius, 2 GM/c².")
+    readonly property string sentHelp: qsTr("Wavelength of the light as it leaves the probe. Set it with Wavelength sent.")
+    readonly property string observerHelp: qsTr("Stands for someone far away who receives the light. Not to scale.")
+    readonly property string receivedHelp: qsTr("Wavelength of the light when it arrives far away: sent × (1 + z).")
+    readonly property string lightHelp: qsTr("Light on its way from the probe to the observer. Its colour shows how it is stretched; the waves are drawn for looks.")
+    readonly property string diskHelp: qsTr("The disk of hot gas around the hole.")
+
     /// Its own, as far as it is visible.
     function wavelengthColor(nanometres: real): color {
         // Violet stands for all of ultraviolet, red for all of infrared.
@@ -66,6 +76,35 @@ Rectangle {
         const y = Math.abs(Math.sin(angle));
         const across = (x > 0 ? width - 34 - centreX : centreX - 34) / Math.max(Math.abs(x), 1e-6);
         return Math.min(across, (height / 2 - 30) / Math.max(y, 1e-6));
+    }
+
+    /// What there is to say about what is drawn at \a at.
+    function helpAt(at: point): string {
+        const near = place => Math.hypot(place.x - at.x, place.y - at.y) < 12;
+        const labels = [receivedTag, observerTag, sentTag, probeTag, lightOrbitTag, stableOrbitTag, horizonTag];
+        for (const label of labels) {
+            if (label.visible && label.contains(label.mapFromItem(root, at)))
+                return label.help;
+        }
+        if (flight.visible) {
+            if (near(flight.probe))
+                return probeHelp;
+            if (near(flight.observer))
+                return observerHelp;
+            if (ray.some(near))
+                return lightHelp;
+        }
+        const radius = Math.hypot(at.x - centreX, at.y - centreY);
+        // The rings first, as a small hole leaves little room between them.
+        if (Math.abs(radius - map.isco * scaling) < 4)
+            return stableOrbitHelp;
+        if (Math.abs(radius - map.lightOrbit * scaling) < 4)
+            return lightOrbitHelp;
+        if (radius < map.horizon * scaling + 2)
+            return horizonHelp;
+        if (radius < map.diskRadius * scaling)
+            return diskHelp;
+        return qsTr("The hole from above, to scale. The map zooms to keep the probe in view.");
     }
 
     /// The light as waves around its way \a line, longer where it is redder.
@@ -131,11 +170,21 @@ Rectangle {
         }
     }
 
+    HoverHandler {
+        id: hover
+    }
+    HelpTip {
+        hovered: hover.hovered
+        spot: Qt.rect(hover.point.position.x - 8, hover.point.position.y - 8, 16, 24)
+        text: hover.hovered ? root.helpAt(hover.point.position) : ""
+    }
+
     component Tag: Rectangle {
         id: tag
 
         required property string text
         required property color tint
+        required property string help
         /// Of its middle.
         required property point place
         property bool filled: false
@@ -292,17 +341,26 @@ Rectangle {
         visible: !root.circling && root.map.isco * root.scaling > 60
 
         Tag {
+            id: lightOrbitTag
+
             place: Qt.point(root.centreX, root.centreY - root.map.lightOrbit * root.scaling - 14)
+            help: root.lightOrbitHelp
             tint: root.lightOrbitColor
             text: qsTr("%1 Rs Photon").arg(root.schwarzschildRadii(root.map.lightOrbit))
         }
         Tag {
+            id: stableOrbitTag
+
             place: Qt.point(root.centreX - root.map.isco * root.scaling, root.centreY)
+            help: root.stableOrbitHelp
             tint: root.stableOrbitColor
             text: qsTr("%1 Rs ISCO").arg(root.schwarzschildRadii(root.map.isco))
         }
         Tag {
+            id: horizonTag
+
             place: Qt.point(root.centreX, root.centreY + root.map.lightOrbit * root.scaling + 14)
+            help: root.horizonHelp
             tint: root.horizonColor
             text: qsTr("%1 Rs Horizon").arg(root.schwarzschildRadii(root.map.horizon))
         }
@@ -407,14 +465,20 @@ Rectangle {
             }
         }
         Tag {
+            id: probeTag
+
             place: flight.atProbe(width, -1)
             limit: flight.level && !root.circling ? observerTag.x - 6 : parent.width - 4
+            help: root.probeHelp
             tint: root.horizonColor
             text: qsTr("Probe %1").arg(root.simulation.probe.distance)
         }
         Tag {
+            id: sentTag
+
             place: flight.atProbe(width, 1)
             limit: flight.level && !root.circling ? receivedTag.x - 6 : parent.width - 4
+            help: root.sentHelp
             filled: true
             tint: root.wavelengthColor(root.sent)
             text: root.wavelengthText(root.sent) + " " + root.bandName(root.sent)
@@ -423,6 +487,7 @@ Rectangle {
             id: observerTag
 
             place: flight.atObserver(width, -1)
+            help: root.observerHelp
             tint: root.horizonColor
             text: qsTr("Observer")
         }
@@ -430,6 +495,7 @@ Rectangle {
             id: receivedTag
 
             place: flight.atObserver(width, 1)
+            help: root.receivedHelp
             filled: true
             tint: root.wavelengthColor(root.received)
             text: root.wavelengthText(root.received) + " " + root.bandName(root.received)

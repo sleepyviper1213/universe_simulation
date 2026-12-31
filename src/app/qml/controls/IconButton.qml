@@ -15,9 +15,10 @@ Button {
     padding: 0
     hoverEnabled: true
 
-    ToolTip.delay: 500
-    ToolTip.text: text
-    ToolTip.visible: hovered
+    HelpTip {
+        hovered: root.hovered
+        text: root.text
+    }
 
     background: Rectangle {
         implicitWidth: root.size * 1.3

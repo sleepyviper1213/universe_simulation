@@ -14,6 +14,8 @@ ColumnLayout {
     required property real to
     /// Whether equal distances multiply the value instead of adding to it.
     property bool logarithmic: false
+    /// Shown when the pointer rests on it.
+    property string help: ""
 
     /// The user moved the slider to \a value.
     signal moved(value: real)
@@ -21,6 +23,13 @@ ColumnLayout {
     Layout.fillWidth: true
     spacing: 0
 
+    HoverHandler {
+        id: hover
+    }
+    HelpTip {
+        hovered: hover.hovered
+        text: root.help
+    }
     Figure {
         label: root.label
         value: root.valueText

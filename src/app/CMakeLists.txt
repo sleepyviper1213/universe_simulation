@@ -13,6 +13,7 @@ set(_qml_files
     qml/Main.qml
     qml/ViewMenu.qml
     qml/controls/Figure.qml
+    qml/controls/HelpTip.qml
     qml/controls/IconButton.qml
     qml/controls/Panel.qml
     qml/controls/PopUpButton.qml

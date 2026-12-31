@@ -14,6 +14,8 @@ Rectangle {
     property int current: -1
     /// Those that cannot be picked now.
     property list<int> disabled: []
+    /// For each, what is shown when the pointer rests on it.
+    property list<string> helps: []
 
     signal picked(index: int)
 
@@ -23,6 +25,18 @@ Rectangle {
     implicitHeight: Theme.controlHeight
     radius: Theme.controlRadius
     color: Theme.groove
+
+    // Not on the buttons, as those that are disabled need explaining most.
+    HoverHandler {
+        id: hover
+
+        readonly property int index: Math.max(0, Math.min(root.labels.length - 1, Math.floor(point.position.x * root.labels.length / root.width)))
+    }
+    HelpTip {
+        hovered: hover.hovered
+        spot: Qt.rect(hover.index * root.width / root.labels.length, 0, root.width / root.labels.length, root.height)
+        text: root.helps[hover.index] ?? ""
+    }
 
     // The lit one slides from choice to choice.
     Rectangle {

@@ -9,9 +9,18 @@ RowLayout {
 
     required property string label
     required property string value
+    /// Shown when the pointer rests on it.
+    property string help: ""
 
     Layout.fillWidth: true
 
+    HoverHandler {
+        id: hover
+    }
+    HelpTip {
+        hovered: hover.hovered
+        text: root.help
+    }
     Label {
         Layout.fillWidth: true
         elide: Text.ElideRight

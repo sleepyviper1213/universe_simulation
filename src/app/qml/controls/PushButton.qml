@@ -7,10 +7,21 @@ import UniverseSimulation
 AbstractButton {
     id: root
 
+    /// Shown when the pointer rests on it.
+    property string help: ""
+
     Layout.fillWidth: true
     implicitHeight: Theme.controlHeight
     implicitWidth: label.implicitWidth + 24
     opacity: enabled ? 1 : 0.4
+
+    HoverHandler {
+        id: hover
+    }
+    HelpTip {
+        hovered: hover.hovered && root.enabled
+        text: root.help
+    }
 
     background: Rectangle {
         radius: Theme.controlRadius
