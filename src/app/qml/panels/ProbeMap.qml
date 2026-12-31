@@ -12,6 +12,8 @@ Rectangle {
     id: root
 
     required property Simulation simulation
+    /// Whether the probe was sent around the hole, and not dropped or held.
+    property bool circling: false
     /// In GM/c²; there are 2 in a Schwarzschild radius.
     property var map: simulation.probe_map(reach)
     readonly property bool captured: simulation.probe.captured
@@ -23,7 +25,9 @@ Rectangle {
     property real scaling: 0
     readonly property real centreY: height / 2
     /// From the centre to the observer, in GM/c².
-    readonly property real reach: scaling > 0 ? (simulation.probe.held ? width - 34 - centreX : height / 2 - 14) / scaling : 1
+    readonly property real reach: scaling > 0 ? (circling ? 0.81 * height / 2 : edgeTowards(heading)) / scaling : 1
+    /// Where the light ends up, as an angle seen from the centre.
+    property real heading: 0
     /// The light as drawn, in pixels.
     property list<point> ray: []
 
@@ -55,6 +59,15 @@ Rectangle {
         return (radius / 2).toLocaleString(Qt.locale(), "f", 2);
     }
 
+    /// From the centre to where an observer is drawn, in pixels, by the edges of
+    /// the map.
+    function edgeTowards(angle: real): real {
+        const x = Math.cos(angle);
+        const y = Math.abs(Math.sin(angle));
+        const across = (x > 0 ? width - 34 - centreX : centreX - 34) / Math.max(Math.abs(x), 1e-6);
+        return Math.min(across, (height / 2 - 30) / Math.max(y, 1e-6));
+    }
+
     /// The light as waves around its way \a line, longer where it is redder.
     function wavy(line: var): var {
         const points = [];
@@ -82,17 +95,23 @@ Rectangle {
         const ring = (height / 2 - 14) / Math.max(1.05 * map.isco, 4);
         let wantedX = centreX;
         let wantedScaling = ring;
-        if (simulation.probe.held) {
+        if (circling) {
+            // The whole orbit fits, and the observer outside it.
+            wantedX = width / 2;
+            wantedScaling = Math.min(ring, 0.59 * height / 2 / distance);
+        } else if (!captured) {
+            // As held, so that nothing jumps when the probe is dropped.
             wantedX = Math.max(0.2 * width, height / 2);
             // The probe stays well short of the observer.
             wantedScaling = Math.min(ring, 0.55 * width / distance);
-        } else if (!captured) {
-            wantedX = width / 2;
-            wantedScaling = Math.min(ring, (height / 2 - 14) / (2 * distance));
         }
         centreX += (wantedX - centreX) * glide;
         scaling += (wantedScaling - scaling) * glide;
         map = simulation.probe_map(reach);
+        if (map.light.length > 0) {
+            const end = map.light[map.light.length - 1];
+            heading = Math.atan2(end.y, end.x);
+        }
         ray = wavy(map.light);
         light.requestPaint();
     }
@@ -120,8 +139,10 @@ Rectangle {
         /// Of its middle.
         required property point place
         property bool filled: false
+        /// Its right edge stays left of this.
+        property real limit: parent.width - 4
 
-        x: Math.max(4, Math.min(parent.width - width - 4, place.x - width / 2))
+        x: Math.max(4, Math.min(limit - width, place.x - width / 2))
         y: Math.max(4, Math.min(parent.height - height - 4, place.y - height / 2))
         width: tagText.implicitWidth + 12
         height: tagText.implicitHeight + 4
@@ -133,7 +154,7 @@ Rectangle {
             id: tagText
 
             anchors.centerIn: parent
-            font.pixelSize: 11
+            font.pixelSize: 12
             font.bold: true
             color: tag.filled ? "white" : Qt.tint(tag.tint, "#60ffffff")
             text: tag.text
@@ -266,8 +287,9 @@ Rectangle {
 
     Item {
         anchors.fill: parent
-        // There is no room for them on a small hole.
-        visible: root.map.isco * root.scaling > 60
+        // There is no room for them on a small hole, and a probe in orbit would
+        // run into them.
+        visible: !root.circling && root.map.isco * root.scaling > 60
 
         Tag {
             place: Qt.point(root.centreX, root.centreY - root.map.lightOrbit * root.scaling - 14)
@@ -292,6 +314,25 @@ Rectangle {
         readonly property point probe: root.ray.length > 0 ? root.ray[0] : Qt.point(0, 0)
         readonly property point observer: root.ray.length > 0 ? root.ray[root.ray.length - 1] : Qt.point(0, 0)
         readonly property int side: observer.x < probe.x ? -1 : 1
+        /// How much the light goes sideways, from 0 to 1.
+        readonly property real sideways: Math.abs(observer.x - probe.x) / Math.max(1, Math.hypot(observer.x - probe.x, observer.y - probe.y))
+        /// Whether labels at the probe could run into those at the observer.
+        readonly property bool level: side > 0 && Math.abs(observer.y - probe.y) < 24
+
+        /// Middle of a label \a width wide at the probe, on \a row -1 or 1.
+        function atProbe(width: real, row: int): point {
+            if (!root.circling)
+                return Qt.point(probe.x - 10 + width / 2, probe.y + 20 * row);
+            // On the inside, and out of the way of the light.
+            return Qt.point(probe.x + side * (22 * sideways - 12 - width / 2), probe.y + row * (11 + 9 * sideways));
+        }
+
+        /// The same at the observer, on the outside.
+        function atObserver(width: real, row: int): point {
+            if (!root.circling)
+                return Qt.point(observer.x, observer.y + 20 * row);
+            return Qt.point(observer.x + side * (width / 2 + 14), observer.y + 11 * row);
+        }
 
         anchors.fill: parent
         visible: !root.captured && root.ray.length > 0
@@ -365,27 +406,30 @@ Rectangle {
                 color: "white"
             }
         }
-        // On the way they point apart, whichever way the light goes.
         Tag {
-            place: root.simulation.probe.held ? Qt.point(flight.probe.x + 36, flight.probe.y - 20) : Qt.point(flight.probe.x - flight.side * (width / 2 + 12), flight.probe.y)
+            place: flight.atProbe(width, -1)
+            limit: flight.level && !root.circling ? observerTag.x - 6 : parent.width - 4
             tint: root.horizonColor
             text: qsTr("Probe %1").arg(root.simulation.probe.distance)
         }
         Tag {
-            place: Qt.point(flight.probe.x + 52, flight.probe.y + 20)
-            visible: root.simulation.probe.held
+            place: flight.atProbe(width, 1)
+            limit: flight.level && !root.circling ? receivedTag.x - 6 : parent.width - 4
             filled: true
             tint: root.wavelengthColor(root.sent)
             text: root.wavelengthText(root.sent) + " " + root.bandName(root.sent)
         }
         Tag {
-            place: Qt.point(flight.observer.x, flight.observer.y - 20)
-            visible: root.simulation.probe.held
+            id: observerTag
+
+            place: flight.atObserver(width, -1)
             tint: root.horizonColor
             text: qsTr("Observer")
         }
         Tag {
-            place: root.simulation.probe.held ? Qt.point(flight.observer.x, flight.observer.y + 20) : Qt.point(flight.observer.x + flight.side * (width / 2 + 14), flight.observer.y)
+            id: receivedTag
+
+            place: flight.atObserver(width, 1)
             filled: true
             tint: root.wavelengthColor(root.received)
             text: root.wavelengthText(root.received) + " " + root.bandName(root.received)

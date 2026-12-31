@@ -175,8 +175,9 @@ Panel {
             Layout.margins: 8
             Layout.topMargin: 4
             Layout.bottomMargin: 0
-            Layout.preferredHeight: 230
+            Layout.preferredHeight: 320
             simulation: root.simulation
+            circling: root.simulation.probe.flying && root.released === 2
         }
         RowLayout {
             Layout.fillWidth: true
