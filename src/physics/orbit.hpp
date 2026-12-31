@@ -57,6 +57,20 @@ double specific_energy(const BodyState &state);
 /// the hole and the motion. \pre The body is outside the horizon.
 ClockRate clock_rate(const BodyState &state);
 
+/// The z of light that the body sends straight away from the hole, as received
+/// far away: wavelengths arrive 1 + z times as long. Counts gravity and the
+/// body's motion. Light sent another way arrives with another z.
+/// \pre The body is outside the horizon.
+double redshift_outwards(const BodyState &state);
+
+/// Acceleration per length.
+using TidalGradient =
+	mp_units::quantity<mp_units::one / square(geometric_time)>;
+
+/// How strongly the hole stretches the body, along the direction in which it
+/// does so most. For a body much smaller than its distance.
+TidalGradient tidal_stretch(const BodyState &state);
+
 struct BodyStep {
 	BodyState state;
 	ProperTime elapsed; ///< On the body's clock, at most what was asked for.

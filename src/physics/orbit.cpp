@@ -151,6 +151,27 @@ ClockRate clock_rate(const BodyState &state) {
 		   far_away_rate(radius_of(state.position), specific_energy(state));
 }
 
+double redshift_outwards(const BodyState &state) {
+	const Radius r = radius_of(state.position);
+	UNIVERSE_SIMULATION_VERIFY(r > HORIZON_RADIUS);
+	const double outwards =
+		(dot(state.position - hole_centre, state.velocity) / r)
+			.numerical_value_in(speed_of_light_in_vacuum);
+	return (specific_energy(state) - outwards) /
+			   (1.0 - (SCHWARZSCHILD_RADIUS / r).numerical_value_in(one)) -
+		   1.0;
+}
+
+TidalGradient tidal_stretch(const BodyState &state) {
+	const auto x   = state.position - hole_centre;
+	const Length r = norm(x);
+	const auto h   = cross(x, state.velocity);
+	// The largest eigenvalue of the tidal tensor (Marck 1983).
+	return GM / mp_units::pow<3>(r) *
+		   (2.0 + 3.0 * squared_norm(h) / mp_units::pow<2>(r) /
+					  square(speed_of_light_in_vacuum));
+}
+
 BodyStep advance_body(const BodyState &state, ProperTime step,
 					  double tolerance) {
 	const double energy = specific_energy(state);

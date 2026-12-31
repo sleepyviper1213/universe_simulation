@@ -170,3 +170,37 @@ TEST_CASE("A body pushed off an unstable orbit falls in", "[orbit]") {
 	// Seen from far away, it never gets there.
 	CHECK(std::isinf(path.elapsed_far_away.numerical_value_in(geometric_time)));
 }
+
+TEST_CASE("Light sent outwards is reddened as in the textbook", "[orbit]") {
+	const double r      = GENERATE(2.02, 6.0, 100.0);
+	const auto position = physics::position_at(
+		r * geometric_length, physics::make_direction(0.0, 0.6, 0.8));
+	const auto moving_out = [&](double speed) {
+		return BodyState{.position = position,
+						 .velocity = physics::Vec3(0.0, 0.6, 0.8) * speed *
+									 (geometric_length / geometric_time)};
+	};
+	// At rest; then falling from rest far away; then on the way back there.
+	CHECK_THAT(1.0 + physics::redshift_outwards(moving_out(0.0)),
+			   WithinRel(1.0 / std::sqrt(1.0 - 2.0 / r), 1e-12));
+	const double fall = std::sqrt(2.0 / r);
+	CHECK_THAT(1.0 + physics::redshift_outwards(moving_out(-fall)),
+			   WithinRel(1.0 / (1.0 - fall), 1e-12));
+	CHECK_THAT(1.0 + physics::redshift_outwards(moving_out(fall)),
+			   WithinRel(1.0 / (1.0 + fall), 1e-12));
+}
+
+TEST_CASE("Tides grow with the speed around the hole", "[orbit]") {
+	const double r     = GENERATE(4.0, 10.0, 1000.0);
+	const auto stretch = [](const BodyState &state) {
+		return physics::tidal_stretch(state).numerical_value_in(
+			mp_units::one / square(geometric_time));
+	};
+	BodyState body = physics::circular_orbit(r * geometric_length);
+	CHECK_THAT(stretch(body),
+			   WithinRel((2.0 * r - 3.0) / (r - 3.0) / (r * r * r), 1e-12));
+	// Falling straight in changes nothing about Newton's.
+	body.velocity =
+		physics::Vec3(-0.5, 0.0, 0.0) * (geometric_length / geometric_time);
+	CHECK_THAT(stretch(body), WithinRel(2.0 / (r * r * r), 1e-12));
+}
