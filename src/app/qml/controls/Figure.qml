@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import UniverseSimulation
 
 /// A name and what it stands at.
 RowLayout {
@@ -13,10 +14,11 @@ RowLayout {
 
     Label {
         Layout.fillWidth: true
-        opacity: 0.7
+        elide: Text.ElideRight
         text: root.label
     }
     Label {
+        color: Theme.secondaryText
         text: root.value
     }
 }

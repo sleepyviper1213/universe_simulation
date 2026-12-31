@@ -1,5 +1,9 @@
 #pragma once
 
+#include "dynamics/probe_set.hpp"
+#include "dynamics/probe_thread.hpp"
+#include "physics/rotating_black_hole.hpp"
+#include "physics/rotating_orbit.hpp"
 #include "physics/units.hpp"
 #include "scene/auto_scale.hpp"
 #include "scene/scene.hpp"
@@ -7,8 +11,11 @@
 #include <QtQmlIntegration/qqmlintegration.h>
 
 #include <QElapsedTimer>
+#include <QList>
 #include <QObject>
+#include <QPointF>
 #include <QString>
+#include <optional>
 
 namespace universe_simulation::app {
 
@@ -46,6 +53,59 @@ public:
 	QString frame_rate;
 };
 
+/// What there is to say about the probe. Of the three flags one is set.
+struct ProbeFigures {
+	Q_GADGET
+	QML_ANONYMOUS
+	Q_PROPERTY(bool held MEMBER held)
+	Q_PROPERTY(bool flying MEMBER flying)
+	Q_PROPERTY(bool captured MEMBER captured)
+	Q_PROPERTY(QString status MEMBER status)
+	Q_PROPERTY(QString distance MEMBER distance)
+	Q_PROPERTY(QString timeDilation MEMBER time_dilation)
+	Q_PROPERTY(QString slowdown MEMBER slowdown)
+	Q_PROPERTY(QString redshift MEMBER redshift)
+	Q_PROPERTY(double receivedWavelength MEMBER received_wavelength)
+	Q_PROPERTY(QString tide MEMBER tide)
+	Q_PROPERTY(QString tideGrade MEMBER tide_grade)
+
+public:
+	bool held     = false; ///< At its distance, by engines.
+	bool flying   = false; ///< In free fall.
+	bool captured = false; ///< Then the figures below are dashes, or 0.
+	QString status;
+	QString distance      = QStringLiteral("–"); ///< In Schwarzschild radii.
+	QString time_dilation = QStringLiteral("–");
+	QString slowdown;
+	QString redshift           = QStringLiteral("–");
+	double received_wavelength = 0.0;         ///< Far away, in nanometres.
+	QString tide;
+	QString tide_grade = QStringLiteral("–"); ///< What it does to a person.
+};
+
+/// The hole and the probe seen from above, the hole rotating counter-clockwise.
+/// Lengths are in GM/c^2 from the centre; y points down, as on the screen.
+struct ProbeMap {
+	Q_GADGET
+	QML_ANONYMOUS
+	Q_PROPERTY(double horizon MEMBER horizon)
+	Q_PROPERTY(double lightOrbit MEMBER light_orbit)
+	Q_PROPERTY(double isco MEMBER isco)
+	Q_PROPERTY(double diskRadius MEMBER disk_radius)
+	Q_PROPERTY(QPointF probe MEMBER probe)
+	Q_PROPERTY(QList<QPointF> light MEMBER light)
+
+public:
+	double horizon     = 0.0;
+	double light_orbit = 0.0; ///< The closest.
+	double isco        = 0.0;
+	double disk_radius = 0.0;
+	QPointF probe;
+	/// The way of light sent straight outwards, from the probe on. Empty if the
+	/// hole has captured the probe.
+	QList<QPointF> light;
+};
+
 /**
  * \brief The scene, as QML sees it.
  *
@@ -59,6 +119,15 @@ class Simulation : public QObject {
 	Q_PROPERTY(double mass READ mass WRITE set_mass NOTIFY settings_changed)
 	/// Of the hole, from 0 to below 1: see physics::Spin.
 	Q_PROPERTY(double spin READ spin WRITE set_spin NOTIFY settings_changed)
+	/// Where the probe is held or starts from, in GM/c^2. To set it takes the
+	/// probe back there.
+	Q_PROPERTY(double probeDistance READ probe_distance WRITE set_probe_distance
+				   NOTIFY settings_changed)
+	/// The closest that can be, just outside the horizon.
+	Q_PROPERTY(
+		double minProbeDistance READ min_probe_distance NOTIFY settings_changed)
+	/// Whether there is a circular orbit at that distance.
+	Q_PROPERTY(bool canOrbit READ can_orbit NOTIFY settings_changed)
 	/// GM/c^2.
 	Q_PROPERTY(double diskRadius READ disk_radius WRITE set_disk_radius NOTIFY
 				   settings_changed)
@@ -80,9 +149,15 @@ class Simulation : public QObject {
 				   set_relativistic_shift NOTIFY settings_changed)
 	Q_PROPERTY(
 		bool paused READ is_paused WRITE set_paused NOTIFY settings_changed)
+	/// Nanometres, of the light the probe sends.
+	Q_PROPERTY(double sentWavelength READ sent_wavelength WRITE
+				   set_sent_wavelength NOTIFY settings_changed)
 	/// Recomputed a few times a second.
 	Q_PROPERTY(universe_simulation::app::Figures figures READ figures NOTIFY
 				   figures_changed)
+	/// As often, and whenever a setting changes.
+	Q_PROPERTY(universe_simulation::app::ProbeFigures probe READ probe_figures
+				   NOTIFY probe_changed)
 
 public:
 	explicit Simulation(QObject *parent = nullptr);
@@ -104,13 +179,38 @@ public:
 	/// Multiply the camera's distance by \p factor.
 	Q_INVOKABLE void zoom(double factor);
 
-	/// Back to how the program starts: settings, camera and clock.
+	/// Take the probe back to its distance, and keep it there.
+	Q_INVOKABLE void hold_probe();
+	/// Let go of the probe at its distance: it falls straight in, but for the
+	/// drag of the hole.
+	Q_INVOKABLE void drop_probe();
+	/// Send the probe on a circular orbit at its distance, the way the disk
+	/// turns. \pre can_orbit().
+	Q_INVOKABLE void orbit_probe();
+	/// Multiply the speed of the probe, if it flies, by \p factor.
+	Q_INVOKABLE void boost_probe(double factor);
+
+	/// As of now, for a picture that moves. The light ends \p edge from the
+	/// centre, in GM/c^2, or at the probe if that is farther out.
+	[[nodiscard]] Q_INVOKABLE universe_simulation::app::ProbeMap
+	probe_map(double edge) const;
+
+	/// Such as "10 M☉, Rs = 29.53 km".
+	[[nodiscard]] Q_INVOKABLE QString describe_hole(double solar_masses) const;
+
+	/// Back to how the program starts: settings, camera, clock and probe.
 	Q_INVOKABLE void reset();
 
 	[[nodiscard]] double mass() const;
 	void set_mass(double solar_masses);
 	[[nodiscard]] double spin() const;
+	/// The probe flies on around the hole as it is now, unless the horizon has
+	/// grown over it.
 	void set_spin(double value);
+	[[nodiscard]] double probe_distance() const;
+	void set_probe_distance(double gravitational_radii);
+	[[nodiscard]] double min_probe_distance() const;
+	[[nodiscard]] bool can_orbit() const;
 	[[nodiscard]] double disk_radius() const;
 	void set_disk_radius(double gravitational_radii);
 	[[nodiscard]] double disk_temperature() const;
@@ -128,14 +228,40 @@ public:
 	[[nodiscard]] bool is_paused() const;
 	void set_paused(bool paused);
 
+	[[nodiscard]] double sent_wavelength() const { return sent_wavelength_; }
+
+	void set_sent_wavelength(double nanometres);
+
 	[[nodiscard]] const Figures &figures() const { return figures_; }
+
+	[[nodiscard]] const ProbeFigures &probe_figures() const {
+		return probe_figures_;
+	}
 
 signals:
 	void settings_changed();
 	void figures_changed();
+	void probe_changed();
 
 private:
 	void refresh_figures();
+
+	/// The probe as it is to be shown.
+	struct Shown {
+		physics::Spin spin; ///< Of the hole it flies around.
+		/// None if the hole has captured it.
+		std::optional<physics::LocalBodyState> state;
+		physics::ProperTime clock = 0.0 * physics::geometric_time;
+		bool held                 = false;
+	};
+
+	[[nodiscard]] Shown shown_probe() const;
+	[[nodiscard]] ProbeFigures describe_probe() const;
+	void refresh_probe();
+	/// In place of the one that flies.
+	void launch(const physics::LocalBodyState &start);
+	/// At rest for the local observer.
+	[[nodiscard]] physics::LocalBodyState probe_at_rest() const;
 	/// The settings that are new since the last call that logged any.
 	void log_changes();
 	/// Once a second, while there are new pictures.
@@ -151,9 +277,19 @@ private:
 
 	scene::Scene scene_;
 	scene::AutoScale auto_scale_;
+	/// Its clock follows that of the scene.
+	dynamics::ProbeThread probes_;
+	std::optional<dynamics::ProbeId> probe_; ///< None while it is held.
+	/// How it was launched, to show until the thread has got to it.
+	std::optional<physics::LocalBodyState> launched_;
+	static constexpr double START_DISTANCE = 6.0;
+	double probe_distance_                 = START_DISTANCE; ///< GM/c^2.
+	static constexpr double GREEN          = 500.0;
+	double sent_wavelength_                = GREEN;          ///< Nanometres.
 	QElapsedTimer since_last_frame_;
 
 	Figures figures_;
+	ProbeFigures probe_figures_;
 	int images_ = 0;
 	QElapsedTimer since_refresh_;
 

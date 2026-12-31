@@ -1,0 +1,3 @@
+# Tells the QML checker of an editor, which reads this folder and not the build,
+# that Theme is a singleton. The build makes its own from CMakeLists.txt.
+singleton Theme Theme.qml

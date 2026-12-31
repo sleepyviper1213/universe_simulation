@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import UniverseSimulation
 
 /// A slider with its name and value above it.
 ColumnLayout {
@@ -36,24 +37,25 @@ ColumnLayout {
             x: slider.leftPadding
             y: slider.topPadding + (slider.availableHeight - height) / 2
             width: slider.availableWidth
-            height: 3
-            radius: 1.5
-            color: "#40ffffff"
+            height: 4
+            radius: 2
+            color: Theme.control
 
             Rectangle {
                 width: slider.visualPosition * parent.width
                 height: parent.height
                 radius: parent.radius
-                color: "#ffb454"
+                color: Theme.accent
             }
         }
         handle: Rectangle {
             x: slider.leftPadding + slider.visualPosition * (slider.availableWidth - width)
             y: slider.topPadding + (slider.availableHeight - height) / 2
-            width: 14
-            height: 14
-            radius: 7
-            color: slider.pressed ? "#ffd9a0" : "white"
+            width: 18
+            height: 18
+            radius: 9
+            color: slider.pressed ? "#e4e4e6" : "white"
+            border.color: "#40000000"
         }
     }
 }
