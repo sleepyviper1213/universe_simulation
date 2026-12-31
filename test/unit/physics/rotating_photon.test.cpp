@@ -257,3 +257,40 @@ TEST_CASE("Light going straight out is turned as its equation says",
 				   .numerical_value_in(mp_units::si::radian),
 			   Catch::Matchers::WithinAbs(turn, 1e-6));
 }
+
+TEST_CASE("Without spin light meets a ring where a Schwarzschild path does",
+		  "[rotating_photon]") {
+	const double angle = GENERATE(0.2, 0.3, 0.5);
+	CAPTURE(angle);
+	const auto from = physics::position_at(
+		40.0 * geometric_length, physics::make_direction(0.8, 0.6, 0.0));
+	const physics::Direction direction{Vec3(-0.8, -0.6, 0.0) * std::cos(angle) +
+										   Vec3(0.0, 0.0, 1.0) *
+											   std::sin(angle),
+									   mp_units::one};
+	const auto height = [](const physics::PhotonState &state) {
+		return physics::to_eigen(state.position).y();
+	};
+	auto light = physics::launch_photon(from, direction);
+	while (height(light) > 0.0)
+		light = physics::advance_photon(light, 1e-3 * geometric_length);
+	const double expected =
+		in_gravitational_radii(physics::radius_of(light.position));
+
+	const auto look = [&](double inner, double outer) {
+		return physics::trace_to_ring(Spin{0.0},
+									  from,
+									  direction,
+									  {.inner = inner * geometric_length,
+									   .outer = outer * geometric_length},
+									  FAR);
+	};
+	const auto encounter = look(3.0, 60.0);
+	REQUIRE(encounter.met.has_value());
+	CHECK_THAT(in_gravitational_radii(*encounter.met),
+			   WithinAbs(expected, 5e-3));
+	// Past the ring it goes on.
+	const auto missed = look(expected + 1.0, expected + 2.0);
+	CHECK_FALSE(missed.met.has_value());
+	CHECK(missed.fate == PhotonFate::Escaped);
+}

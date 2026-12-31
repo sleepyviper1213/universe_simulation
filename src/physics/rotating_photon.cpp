@@ -17,6 +17,7 @@
 #include <cmath>
 #include <numbers>
 #include <numeric>
+#include <optional>
 
 namespace universe_simulation::physics {
 namespace {
@@ -238,11 +239,18 @@ PhotonPath finish(PhotonFate fate, const Photon &photon, double a) {
 			.end = {.position = hole_centre + Vec3(position) * geometric_length,
 					.tangent  = Vec3(end_tangent) * mp_units::one}};
 }
-} // namespace
 
-PhotonPath trace_rotating_photon(Spin spin, const Position &position,
-								 const Direction &direction,
-								 Radius escape_radius, double relative_step) {
+struct Followed {
+	PhotonFate fate;
+	Photon end;
+};
+
+/// Follow the light for trace_rotating_photon(), whose parameters these are,
+/// until it ends or \p stops says so, given both ends of a step.
+template <typename Stops>
+Followed follow(Spin spin, const Position &position, const Direction &direction,
+				Radius escape_radius, double relative_step,
+				const Stops &stops) {
 	UNIVERSE_SIMULATION_VERIFY(std::abs(to_eigen(direction).norm() - 1.0) <
 								   LENGTH_TOLERANCE,
 							   "a direction has length 1");
@@ -256,16 +264,57 @@ PhotonPath trace_rotating_photon(Spin spin, const Position &position,
 		to_axis_z() * to_eigen(position), to_axis_z() * to_eigen(direction), a);
 	for (int i = 0; i < MAX_STEPS; ++i) {
 		const double r = radius_at(photon.position, a);
-		if (r <= horizon) return finish(PhotonFate::Captured, photon, a);
+		if (r <= horizon) return {PhotonFate::Captured, photon};
 		const Vector3d tangent = slope_at(photon, a).position;
 		if (r >= escape && photon.position.dot(tangent) > 0.0)
-			return finish(PhotonFate::Escaped, photon, a);
+			return {PhotonFate::Escaped, photon};
 		// Close to a fast hole the tangent gets much longer than 1.
 		const double step = relative_step * r / tangent.norm();
-		photon            = rk4_step(
+		const Photon next = rk4_step(
 			photon, step, [a](const Photon &at) { return slope_at(at, a); });
+		if (stops(photon.position, next.position))
+			return {PhotonFate::Undecided, next};
+		photon = next;
 	}
-	return finish(PhotonFate::Undecided, photon, a);
+	return {PhotonFate::Undecided, photon};
+}
+} // namespace
+
+PhotonPath trace_rotating_photon(Spin spin, const Position &position,
+								 const Direction &direction,
+								 Radius escape_radius, double relative_step) {
+	const Followed light =
+		follow(spin,
+			   position,
+			   direction,
+			   escape_radius,
+			   relative_step,
+			   [](const Vector3d &, const Vector3d &) { return false; });
+	return finish(light.fate, light.end, -spin.value());
+}
+
+RingEncounter trace_to_ring(Spin spin, const Position &position,
+							const Direction &direction,
+							const EquatorialRing &ring, Radius escape_radius,
+							double relative_step) {
+	UNIVERSE_SIMULATION_VERIFY(ring.inner > horizon_radius(spin) &&
+							   ring.outer >= ring.inner &&
+							   escape_radius >= ring.outer);
+	std::optional<Radius> met;
+	const auto meets = [&](const Vector3d &from, const Vector3d &to) {
+		if (from.z() == 0.0 || from.z() * to.z() > 0.0) return false;
+		// The steps are short, so the way between their ends is about straight.
+		const Vector3d crossing =
+			from + (to - from) * (from.z() / (from.z() - to.z()));
+		const Radius radius =
+			radius_at(crossing, spin.value()) * geometric_length;
+		if (radius < ring.inner || radius > ring.outer) return false;
+		met = radius;
+		return true;
+	};
+	const Followed light =
+		follow(spin, position, direction, escape_radius, relative_step, meets);
+	return {.met = met, .fate = light.fate};
 }
 
 Angle outward_turn(Spin spin, Radius from, Radius to) {

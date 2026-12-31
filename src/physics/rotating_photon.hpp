@@ -5,6 +5,8 @@
 #include "units.hpp"
 #include "vec3.hpp"
 
+#include <optional>
+
 /**
  * \file
  * \brief Light paths around a rotating (Kerr) black hole.
@@ -33,6 +35,31 @@ PhotonPath trace_rotating_photon(Spin spin, const Position &position,
 								 const Direction &direction,
 								 Radius escape_radius,
 								 double relative_step = 0.01);
+
+/// A flat ring in the plane of the equator, around the hole.
+struct EquatorialRing {
+	Radius inner;
+	Radius outer;
+};
+
+/// What light followed by trace_to_ring() came to.
+struct RingEncounter {
+	/// Where it first met the ring; none if it never did.
+	std::optional<Radius> met;
+	/// What became of it, if it did not meet the ring.
+	PhotonFate fate = PhotonFate::Undecided;
+};
+
+/**
+ * \brief As trace_rotating_photon(), but the light ends where it first meets
+ * \p ring. Light that starts in the plane of the ring does not meet it there.
+ * \pre \p ring lies outside the horizon and is not wider inside than outside.
+ * \p escape_radius is not smaller than that of the ring.
+ */
+RingEncounter trace_to_ring(Spin spin, const Position &position,
+							const Direction &direction,
+							const EquatorialRing &ring, Radius escape_radius,
+							double relative_step = 0.01);
 
 /**
  * \brief By how much the hole turns light around itself, the way it rotates,
