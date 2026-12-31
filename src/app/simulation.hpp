@@ -14,6 +14,7 @@
 #include <QList>
 #include <QObject>
 #include <QPointF>
+#include <QSizeF>
 #include <QString>
 #include <optional>
 
@@ -194,6 +195,11 @@ public:
 	/// centre, in GM/c^2, or at the probe if that is farther out.
 	[[nodiscard]] Q_INVOKABLE universe_simulation::app::ProbeMap
 	probe_map(double edge) const;
+
+	/// Explains what the picture shows at \p point, if it is \p size large.
+	/// Both are in points, from the top left.
+	[[nodiscard]] Q_INVOKABLE QString explain_picture(QPointF point,
+													  QSizeF size) const;
 
 	/// Such as "10 M☉, Rs = 29.53 km".
 	[[nodiscard]] Q_INVOKABLE QString describe_hole(double solar_masses) const;

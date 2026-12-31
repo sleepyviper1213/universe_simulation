@@ -14,6 +14,7 @@
 #include "scene/auto_scale.hpp"
 #include "scene/orbit_camera.hpp"
 #include "scene/scene.hpp"
+#include "scene/sight.hpp"
 
 #include <mp-units/systems/iau.h>
 #include <mp-units/systems/si.h>
@@ -21,6 +22,8 @@
 #include <spdlog/spdlog.h>
 
 #include <QLocale>
+#include <QPointF>
+#include <QSizeF>
 #include <QString>
 #include <QTimer>
 #include <algorithm>
@@ -235,6 +238,33 @@ physics::LocalBodyState Simulation::probe_at_rest() const {
 									 physics::make_direction(1.0, 0.0, 0.0)),
 			.velocity = physics::Vec3(0.0, 0.0, 0.0) *
 						(geometric_length / geometric_time)};
+}
+
+QString Simulation::explain_picture(QPointF point, QSizeF size) const {
+	if (size.isEmpty()) return {};
+	const double half_height = size.height() / 2.0;
+	const scene::Sight sight = scene::sight_at(
+		scene_,
+		{.right = (point.x() - size.width() / 2.0) / half_height,
+		 .up    = (half_height - point.y()) / half_height});
+	switch (sight.kind) {
+	case scene::Sight::Kind::Shadow:
+		return tr(
+			"The shadow of the black hole. Any light from here would have "
+			"had to come out of the horizon. It looks larger than the "
+			"horizon, as the hole bends the light around it.");
+	case scene::Sight::Kind::Disk:
+		return tr("Hot gas of the disk, %1 from the centre. The hole bends its "
+				  "light, so the part behind the hole shows above and below "
+				  "it.")
+			.arg(format_length(
+				physics::PhysicalScale{scene_.settings.mass}.to_si(
+					sight.disk_radius)));
+	case scene::Sight::Kind::Sky:
+		return tr("The sky far behind the hole. Close to the shadow the stars "
+				  "are out of place, as the hole bends their light.");
+	}
+	return {};
 }
 
 QString Simulation::describe_hole(double solar_masses) const {

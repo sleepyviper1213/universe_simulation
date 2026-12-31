@@ -16,6 +16,11 @@ Pane {
         brightText: "white"
     }
 
+    // Keeps the picture behind it from taking the pointer to be on it.
+    HoverHandler {
+        blocking: true
+    }
+
     background: Rectangle {
         color: Theme.panel
         border.color: Theme.panelBorder

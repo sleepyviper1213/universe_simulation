@@ -67,6 +67,8 @@ ApplicationWindow {
     }
 
     BlackHoleView {
+        id: view
+
         anchors.fill: parent
         simulation: universe
         onFailed: reason => {
@@ -74,7 +76,10 @@ ApplicationWindow {
         }
 
         DragHandler {
+            id: drag
+
             target: null
+            onActiveChanged: look.move()
             onTranslationChanged: delta => universe.orbit(delta.x, delta.y)
         }
 
@@ -85,12 +90,57 @@ ApplicationWindow {
                 // Trackpads report points; mouse wheels only an angle.
                 const amount = event.pixelDelta.y !== 0 ? event.pixelDelta.y : event.angleDelta.y;
                 universe.zoom(Math.exp(-0.002 * amount));
+                look.move();
             }
         }
 
         PinchHandler {
             target: null
-            onScaleChanged: delta => universe.zoom(1 / delta)
+            onScaleChanged: delta => {
+                universe.zoom(1 / delta);
+                look.move();
+            }
+        }
+
+        // Explains the picture where the pointer comes to rest on it, and not
+        // while that moves the camera.
+        HoverHandler {
+            id: look
+
+            property bool resting: false
+            property point last
+
+            function move(): void {
+                resting = false;
+                if (hovered && !drag.active && !panelToggle.hidden)
+                    rest.restart();
+                else
+                    rest.stop();
+            }
+
+            onPointChanged: {
+                // Also tells of redraws, with the pointer where it was.
+                if (point.position === last)
+                    return;
+                last = point.position;
+                move();
+            }
+            onHoveredChanged: move()
+        }
+        Timer {
+            id: rest
+
+            interval: 500
+            onTriggered: {
+                pictureHelp.text = universe.explain_picture(look.point.position, Qt.size(view.width, view.height));
+                look.resting = true;
+            }
+        }
+        HelpTip {
+            id: pictureHelp
+
+            hovered: look.resting && !panelToggle.hidden
+            spot: Qt.rect(look.point.position.x - 8, look.point.position.y - 8, 16, 24)
         }
     }
 
