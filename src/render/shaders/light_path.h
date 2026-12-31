@@ -384,10 +384,16 @@ static RotatingEnd follow_rotating(RotatingStart start, float capture_u,
 										  next_bearing.slope.z),
 						  step)
 					.at(t);
+			// Not a straight line: close to the hole the rate changes a lot
+			// within a step.
+			const float turned_there =
+				StepCubic(make_path_point(turned, turn_rate),
+						  make_path_point(next_turned, next_turn_rate),
+						  part * step)
+					.at(t / part);
 			if (!disk.meet(angle + t * step,
 						   inverse_radius.at(t),
-						   turn_about_axis(float3(x, 0.0f, z),
-										   mix(turned, next_turned, t / part)))) {
+						   turn_about_axis(float3(x, 0.0f, z), turned_there))) {
 				end.fate = PathFate::Captured;
 				break;
 			}
