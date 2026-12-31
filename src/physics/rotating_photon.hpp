@@ -35,6 +35,16 @@ PhotonPath trace_rotating_photon(Spin spin, const Position &position,
 								 double relative_step = 0.01);
 
 /**
+ * \brief By how much the hole turns light around itself, the way it rotates,
+ * while that light goes straight outwards in the plane of the equator.
+ *
+ * It follows a principal null direction, as in redshift_outwards(). Without
+ * spin it is not turned at all.
+ * \pre \p from is outside the horizon, and \p to not closer in.
+ */
+Angle outward_turn(Spin spin, Radius from, Radius to);
+
+/**
  * \brief How wide the shadow is for an observer at rest at \p position: the
  * angle between its two edges, on a line through the centre of the hole.
  * \param across Direction of that line. The shadow of a rotating hole is not

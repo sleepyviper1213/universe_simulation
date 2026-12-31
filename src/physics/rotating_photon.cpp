@@ -268,6 +268,15 @@ PhotonPath trace_rotating_photon(Spin spin, const Position &position,
 	return finish(PhotonFate::Undecided, photon, a);
 }
 
+Angle outward_turn(Spin spin, Radius from, Radius to) {
+	UNIVERSE_SIMULATION_VERIFY(from > horizon_radius(spin) && to >= from);
+	// dphi/dr is a / Delta, which is also what sets the two phi apart.
+	const double a = spin.value();
+	return (phi_offset(in_gravitational_radii(to), a) -
+			phi_offset(in_gravitational_radii(from), a)) *
+		   mp_units::si::radian;
+}
+
 Angle shadow_width(Spin spin, const Position &position,
 				   const Direction &across) {
 	UNIVERSE_SIMULATION_VERIFY(

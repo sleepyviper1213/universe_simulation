@@ -236,3 +236,24 @@ TEST_CASE("Without spin the shadow is as wide as a Schwarzschild one",
 								   .numerical_value_in(mp_units::si::radian),
 						 1e-7));
 }
+
+TEST_CASE("Light going straight out is turned as its equation says",
+		  "[rotating_photon]") {
+	const double a    = GENERATE(0.0, 0.5, 0.998);
+	const double from = GENERATE(1.3, 6.0) + (a < 0.9 ? 1.0 : 0.0);
+	const double to   = 40.0;
+	// The sum of dphi = a dr / (r^2 - 2r + a^2), by the midpoint rule in log r.
+	constexpr int PARTS = 20000;
+	const double part   = std::log(to / from) / PARTS;
+	double turn         = 0.0;
+	for (int i = 0; i < PARTS; ++i) {
+		const double r = from * std::exp((i + 0.5) * part);
+		turn += a / (r * r - 2.0 * r + a * a) * r * part;
+	}
+	CHECK_THAT(universe_simulation::physics::outward_turn(
+				   universe_simulation::physics::Spin{a},
+				   from * universe_simulation::physics::geometric_length,
+				   to * universe_simulation::physics::geometric_length)
+				   .numerical_value_in(mp_units::si::radian),
+			   Catch::Matchers::WithinAbs(turn, 1e-6));
+}
