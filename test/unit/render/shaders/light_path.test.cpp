@@ -87,6 +87,49 @@ render::Float4 to_float4(const Eigen::Vector3d &v, double w = 0.0) {
 			.w = static_cast<float>(w)};
 }
 
+/// Without w.
+Eigen::Vector3d to_eigen(const render::Float4 &v) {
+	return Eigen::Vector3f(v.x, v.y, v.z).cast<double>();
+}
+
+physics::Direction to_direction(const Eigen::Vector3d &v) {
+	return physics::make_direction(v.x(), v.y(), v.z());
+}
+
+/// \p angle away from the centre of the hole, which is opposite to \p outward.
+Eigen::Vector3d look(const Eigen::Vector3d &outward,
+					 const Eigen::Vector3d &sideways, double angle) {
+	return -std::cos(angle) * outward + std::sin(angle) * sideways;
+}
+
+/// Angle from the centre of the hole to the edge of the shadow on the side of
+/// \p sideways, for an observer at \p radius times \p outward.
+double shadow_edge(physics::Spin spin, double radius,
+				   const Eigen::Vector3d &outward,
+				   const Eigen::Vector3d &sideways) {
+	const physics::Position position =
+		physics::position_at(radius * geometric_length, to_direction(outward));
+	double inside  = 0.0;
+	double outside = std::numbers::pi / 2.0;
+	for (int i = 0; i < 20; ++i) {
+		const double middle = 0.5 * (inside + outside);
+		const auto fate     = physics::trace_rotating_photon(
+								  spin,
+								  position,
+								  to_direction(look(outward, sideways, middle)),
+								  1000.0 * geometric_length)
+								  .fate;
+		(fate == PhotonFate::Escaped ? outside : inside) = middle;
+	}
+	return outside;
+}
+
+/// 1/r of the closest orbit of light.
+double capture_u(physics::Spin spin) {
+	return 1.0 / physics::in_gravitational_radii(physics::light_orbit_radius(
+					 spin, physics::OrbitSense::Prograde));
+}
+
 /// Same fate, and for light that escapes much the same direction.
 void check_agreement(const std::vector<TestResult> &traced,
 					 const std::vector<physics::PhotonPath> &expected,
@@ -101,11 +144,8 @@ void check_agreement(const std::vector<TestResult> &traced,
 				.end.tangent.numerical_value_in(mp_units::one)
 				.eigen()
 				.normalized();
-		const Eigen::Vector3d actual = Eigen::Vector3f(traced[i].direction.x,
-													   traced[i].direction.y,
-													   traced[i].direction.z)
-										   .cast<double>()
-										   .normalized();
+		const Eigen::Vector3d actual =
+			to_eigen(traced[i].direction).normalized();
 		// In radians; a pixel covers about 1e-3.
 		CHECK(std::atan2(actual.cross(reference).norm(),
 						 actual.dot(reference)) < tolerance);
@@ -169,9 +209,6 @@ TEST_CASE("The shader's light paths agree with trace_rotating_photon",
 	std::vector<physics::PhotonPath> expected;
 	for (const double spin_value : {0.5, 0.998}) {
 		const physics::Spin spin{spin_value};
-		const double capture_u =
-			1.0 / physics::in_gravitational_radii(physics::light_orbit_radius(
-					  spin, physics::OrbitSense::Prograde));
 		for (const double radius : {6.0, 40.0}) {
 			const physics::Position position = physics::position_at(
 				radius * geometric_length,
@@ -180,34 +217,20 @@ TEST_CASE("The shader's light paths agree with trace_rotating_photon",
 													Eigen::Vector3d(-east),
 													north,
 													Eigen::Vector3d(-north)}) {
-				const auto towards = [&](double angle) -> Eigen::Vector3d {
-					return -std::cos(angle) * outward +
-						   std::sin(angle) * sideways;
-				};
-				const auto trace = [&](double angle) {
-					const Eigen::Vector3d direction = towards(angle);
-					return physics::trace_rotating_photon(
-						spin,
-						position,
-						physics::make_direction(
-							direction.x(), direction.y(), direction.z()),
-						1000.0 * geometric_length);
-				};
-				// The edge of the shadow on this side, by halving.
-				double inside  = 0.0;
-				double outside = std::numbers::pi / 2.0;
-				for (int i = 0; i < 20; ++i) {
-					const double middle = 0.5 * (inside + outside);
-					(trace(middle).fate == PhotonFate::Escaped ? outside
-															   : inside) =
-						middle;
-				}
+				const double edge =
+					shadow_edge(spin, radius, outward, sideways);
 				for (const double part : {0.0, 0.5, 0.9, 1.1, 1.5, 2.0}) {
-					const double angle = part * outside;
+					const double angle = part * edge;
+					const Eigen::Vector3d direction =
+						look(outward, sideways, angle);
 					rays.push_back(
 						{.position  = to_float4(radius * outward, spin.value()),
-						 .direction = to_float4(towards(angle), capture_u)});
-					expected.push_back(trace(angle));
+						 .direction = to_float4(direction, capture_u(spin))});
+					expected.push_back(physics::trace_rotating_photon(
+						spin,
+						position,
+						to_direction(direction),
+						1000.0 * geometric_length));
 				}
 			}
 		}
@@ -220,4 +243,58 @@ TEST_CASE("The shader's light paths agree with trace_rotating_photon",
 	// Looser than without spin, as the shader takes longer steps, but still
 	// about a pixel at most.
 	check_agreement(traced, expected, 1e-3);
+}
+
+TEST_CASE("Light meets the disk where trace_rotating_photon has it",
+		  "[shader]") {
+	const Eigen::Vector3d outward =
+		Eigen::Vector3d(1.0, 0.4, -0.3).normalized();
+	const Eigen::Vector3d east =
+		outward.cross(Eigen::Vector3d::UnitY()).normalized();
+	const Eigen::Vector3d north = east.cross(outward);
+
+	// Along with a fast hole and close to the edge of its shadow: this light
+	// gets to where the hole drags it the most. It meets the disk last on its
+	// way out, clear of its closest approach, as the comparison below needs.
+	const physics::Spin spin{0.998};
+	std::vector<TestRay> rays;
+	for (const double radius : {10.0, 20.0, 40.0})
+		for (const double tilt : {0.9, 1.2}) {
+			const Eigen::Vector3d sideways =
+				std::cos(tilt) * north + std::sin(tilt) * east;
+			const double angle =
+				1.1 * shadow_edge(spin, radius, outward, sideways);
+			rays.push_back(
+				{.position  = to_float4(radius * outward, spin.value()),
+				 .direction = to_float4(look(outward, sideways, angle),
+										capture_u(spin))});
+		}
+
+	const std::vector<TestResult> traced =
+		trace_on_gpu("trace_rotating_rays", rays);
+	if (traced.empty()) SKIP("no Metal device");
+
+	for (std::size_t i = 0; i < rays.size(); ++i) {
+		CAPTURE(i);
+		REQUIRE(traced[i].crossing.w == 1.0F);
+		const Eigen::Vector3d actual = to_eigen(traced[i].crossing);
+		const double radius          = actual.norm();
+		// Followed until it is as far out as that, it must be at that place.
+		const Eigen::Vector3d reference =
+			(physics::trace_rotating_photon(
+				 spin,
+				 physics::position_at(to_eigen(rays[i].position).norm() *
+										  geometric_length,
+									  to_direction(outward)),
+				 // Normalized again: a float is off by more than is let pass.
+				 to_direction(to_eigen(rays[i].direction).normalized()),
+				 radius * geometric_length,
+				 2e-4)
+				 .end.position -
+			 physics::hole_centre)
+				.numerical_value_in(geometric_length)
+				.eigen();
+		// With the drag taken as even over a step, it is off by 3e-3.
+		CHECK((actual - reference).norm() < 1e-3 * radius);
+	}
 }

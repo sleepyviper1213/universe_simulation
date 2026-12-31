@@ -15,6 +15,9 @@ struct TestRay {
 struct TestResult {
 	/// Where the light comes from, if it escaped. w: the PathFate.
 	Float4 direction;
+	/// Where it last met the plane of the disk. w: 1 if it did, else 0. Only
+	/// for a hole that rotates.
+	Float4 crossing;
 };
 
 } // namespace universe_simulation::render
