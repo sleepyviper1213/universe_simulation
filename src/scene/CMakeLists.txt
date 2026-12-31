@@ -2,7 +2,8 @@
 add_library(universe_simulation_scene STATIC
     auto_scale.cpp
     orbit_camera.cpp
-    scene.cpp)
+    scene.cpp
+    sight.cpp)
 add_library(universe_simulation::scene ALIAS universe_simulation_scene)
 target_link_libraries(universe_simulation_scene PUBLIC universe_simulation::physics)
 

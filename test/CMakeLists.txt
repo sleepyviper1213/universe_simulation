@@ -16,7 +16,8 @@ add_executable(universe_simulation_unit_test
     unit/physics/runge_kutta.test.cpp
     unit/scene/auto_scale.test.cpp
     unit/scene/orbit_camera.test.cpp
-    unit/scene/scene.test.cpp)
+    unit/scene/scene.test.cpp
+    unit/scene/sight.test.cpp)
 target_link_libraries(universe_simulation_unit_test PRIVATE
     Catch2::Catch2WithMain
     universe_simulation::core
