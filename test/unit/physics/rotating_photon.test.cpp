@@ -13,6 +13,7 @@
 
 #include <cmath>
 #include <numbers>
+#include <numeric>
 
 using Catch::Matchers::WithinAbs;
 namespace physics = universe_simulation::physics;
@@ -45,7 +46,7 @@ physics::PhotonPath look_along_equator(Spin spin, double radius, double angle,
 template <typename Look>
 double shadow_edge(double inside, double outside, const Look &look) {
 	for (int i = 0; i < 40; ++i) {
-		const double middle = 0.5 * (inside + outside);
+		const double middle = std::midpoint(inside, outside);
 		(look(middle).fate == PhotonFate::Escaped ? outside : inside) = middle;
 	}
 	return outside;

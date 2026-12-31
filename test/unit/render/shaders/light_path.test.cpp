@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <cstring>
 #include <numbers>
+#include <numeric>
 #include <vector>
 
 namespace physics = universe_simulation::physics;
@@ -112,7 +113,7 @@ double shadow_edge(physics::Spin spin, double radius,
 	double inside  = 0.0;
 	double outside = std::numbers::pi / 2.0;
 	for (int i = 0; i < 20; ++i) {
-		const double middle = 0.5 * (inside + outside);
+		const double middle = std::midpoint(inside, outside);
 		const auto fate     = physics::trace_rotating_photon(
 								  spin,
 								  position,

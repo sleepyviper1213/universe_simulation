@@ -17,7 +17,9 @@
 #include <cstdint>
 #include <deque>
 #include <expected>
+#include <functional>
 #include <memory>
+#include <numeric>
 #include <optional>
 #include <random>
 #include <ratio>
@@ -460,11 +462,15 @@ struct Renderer::Impl {
 
 	/// GPU time that what was submitted and is not finished should still take.
 	[[nodiscard]] double backlog_nanoseconds() const {
-		double sum = 0.0;
-		for (const auto &trace : running)
-			sum += trace->nanoseconds_per_strip *
-				   (trace->strips_submitted - trace->strips_done);
-		return sum;
+		return std::transform_reduce(running.begin(),
+									 running.end(),
+									 0.0,
+									 std::plus{},
+									 [](const std::shared_ptr<Trace> &trace) {
+										 return trace->nanoseconds_per_strip *
+												(trace->strips_submitted -
+												 trace->strips_done);
+									 });
 	}
 
 	/// Fill this frame's share of the GPU: first with the rest of the images
