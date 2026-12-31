@@ -57,6 +57,9 @@ SHARED_CONSTANT float TURBULENCE_CYCLES = 1024.0F;
 /// two, by which a float divides exactly.
 SHARED_CONSTANT unsigned NOISE_SIZE = 64;
 
+/// Of a CachedRay in ray_record.h, one for each pixel of an image.
+SHARED_CONSTANT unsigned CACHED_RAY_BYTES = 32;
+
 } // namespace universe_simulation::render
 
 #undef SHARED_CONSTANT

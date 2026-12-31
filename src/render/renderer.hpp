@@ -74,7 +74,9 @@ public:
 	bool trace(const FrameUniforms &uniforms, PixelSize size, PixelSize window,
 			   DisplayInterval interval);
 
-	/// GPU time a pixel took in the image finished last.
+	/// GPU time a pixel took in the image traced last. An image that reuses the
+	/// rays of an earlier one takes much less, but does not count: the next
+	/// move of the camera or change of size ends that.
 	[[nodiscard]] double nanoseconds_per_pixel() const;
 
 	/// Stretch the image finished last over \p viewport. Does nothing before

@@ -17,6 +17,8 @@ using namespace universe_simulation::render;
 /// The kernel is compiled once for a hole that rotates and once for one that
 /// does not: the latter is quicker to draw.
 constant bool ROTATING [[function_constant(0)]];
+/// Whether to keep the rays for replay_black_hole().
+constant bool RECORDING [[function_constant(1)]];
 
 /// Light that circles the hole before it crosses the disk shows as a thin ring
 /// around the shadow, between these impact parameters.
@@ -227,25 +229,60 @@ static float3 shade_ring(Pixel pixel, constant FrameUniforms &frame,
 }
 
 /// Traces a strip of the image, starting at \p first_row. The image fills the
-/// top left corner of \p output.
+/// top left corner of \p output. If RECORDING, \p cache gets its rays.
 kernel void render_black_hole(constant FrameUniforms &frame [[buffer(0)]],
 							  constant uint &first_row [[buffer(1)]],
 							  constant uint2 &image_size [[buffer(2)]],
+							  device CachedRay *cache
+							  [[buffer(3), function_constant(RECORDING)]],
 							  texture2d<float, access::write> output
 							  [[texture(0)]],
 							  NoiseTexture lattice [[texture(1)]],
 							  uint2 in_strip [[thread_position_in_grid]]) {
 	const Pixel pixel = locate(in_strip, first_row, image_size, frame);
+	const uint index  = pixel.place.y * image_size.x + pixel.place.x;
 	const float3 centre =
 		view_direction(float2(pixel.place) + 0.5f, pixel.size, frame);
 
 	float3 color;
 	if (on_ring(frame.camera_position.xyz, centre, pixel.angle, frame)) {
 		color = shade_ring(pixel, frame, lattice);
+		if (RECORDING) cache[index].count = NOT_CACHED;
 	} else {
 		const RayRecord ray =
 			trace_through(pixel, float2(0.5f), frame, lattice);
 		color = shade(ray, frame, lattice);
+		if (RECORDING) cache[index] = pack_ray(ray);
+	}
+	output.write(float4(encode_srgb(color), 1.0f), pixel.place);
+}
+
+/// The same for a view that render_black_hole() recorded: only what the disk
+/// looks like by now is worked out again.
+kernel void replay_black_hole(constant FrameUniforms &frame [[buffer(0)]],
+							  constant uint &first_row [[buffer(1)]],
+							  constant uint2 &image_size [[buffer(2)]],
+							  device const CachedRay *cache [[buffer(3)]],
+							  texture2d<float, access::write> output
+							  [[texture(0)]],
+							  NoiseTexture lattice [[texture(1)]],
+							  uint2 in_strip [[thread_position_in_grid]]) {
+	const Pixel pixel = locate(in_strip, first_row, image_size, frame);
+	const CachedRay cached =
+		cache[pixel.place.y * image_size.x + pixel.place.x];
+
+	float3 color;
+	if (cached.count != NOT_CACHED) {
+		color = shade(unpack_ray(cached), frame, lattice);
+	} else if (on_ring(frame.camera_position.xyz,
+					   view_direction(
+						   float2(pixel.place) + 0.5f, pixel.size, frame),
+					   pixel.angle,
+					   frame)) {
+		color = shade_ring(pixel, frame, lattice);
+	} else {
+		color = shade(
+			trace_through(pixel, float2(0.5f), frame, lattice), frame, lattice);
 	}
 	output.write(float4(encode_srgb(color), 1.0f), pixel.place);
 }

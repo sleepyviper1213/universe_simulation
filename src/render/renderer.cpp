@@ -97,15 +97,41 @@ NS::SharedPtr<MTL::Texture> make_noise(MTL::Device &device) {
 	return texture;
 }
 
-/// \param rotating Whether it is for a hole that rotates.
-std::expected<NS::SharedPtr<MTL::ComputePipelineState>, RenderError>
-make_trace_pipeline(MTL::Device &device, MTL::Library &library, bool rotating) {
+/// What to do about the rays of an image.
+enum class RayUse : std::uint8_t {
+	Trace,  ///< Trace them.
+	Record, ///< Trace them and keep them.
+	Replay, ///< Take those kept, and only shade the disk again.
+};
+
+/// The kernels of black_hole.metal.
+struct Kernels {
+	using Pipeline = NS::SharedPtr<MTL::ComputePipelineState>;
+
+	Pipeline trace;
+	Pipeline record;
+	Pipeline replay;
+
+	[[nodiscard]] const MTL::ComputePipelineState *get(RayUse use) const {
+		switch (use) {
+		case RayUse::Trace: return trace.get();
+		case RayUse::Record: return record.get();
+		case RayUse::Replay: return replay.get();
+		}
+		UNIVERSE_SIMULATION_UNREACHABLE();
+	}
+};
+
+std::expected<Kernels::Pipeline, RenderError>
+make_kernel(MTL::Device &device, MTL::Library &library, const char *name,
+			bool rotating, bool recording) {
 	const auto constants =
 		NS::TransferPtr(MTL::FunctionConstantValues::alloc()->init());
 	constants->setConstantValue(&rotating, MTL::DataTypeBool, NS::UInteger{0});
+	constants->setConstantValue(&recording, MTL::DataTypeBool, NS::UInteger{1});
 	NS::Error *error  = nullptr;
-	const auto kernel = NS::TransferPtr(library.newFunction(
-		to_ns_string("render_black_hole"), constants.get(), &error));
+	const auto kernel = NS::TransferPtr(
+		library.newFunction(to_ns_string(name), constants.get(), &error));
 	if (!kernel)
 		return std::unexpected(make_error(RenderErrorKind::Pipeline, error));
 	auto pipeline =
@@ -113,6 +139,23 @@ make_trace_pipeline(MTL::Device &device, MTL::Library &library, bool rotating) {
 	if (!pipeline)
 		return std::unexpected(make_error(RenderErrorKind::Pipeline, error));
 	return pipeline;
+}
+
+/// \param rotating Whether they are for a hole that rotates.
+std::expected<Kernels, RenderError>
+make_kernels(MTL::Device &device, MTL::Library &library, bool rotating) {
+	auto trace =
+		make_kernel(device, library, "render_black_hole", rotating, false);
+	if (!trace) return std::unexpected(trace.error());
+	auto record =
+		make_kernel(device, library, "render_black_hole", rotating, true);
+	if (!record) return std::unexpected(record.error());
+	auto replay =
+		make_kernel(device, library, "replay_black_hole", rotating, false);
+	if (!replay) return std::unexpected(replay.error());
+	return Kernels{.trace  = std::move(*trace),
+				   .record = std::move(*record),
+				   .replay = std::move(*replay)};
 }
 
 std::expected<NS::SharedPtr<MTL::RenderPipelineState>, RenderError>
@@ -183,6 +226,11 @@ struct Renderer::Impl {
 			return a.size == b.size && a.window == b.window &&
 				   same_picture(a.uniforms, b.uniforms);
 		}
+
+		/// Whether the rays of one image serve for the other.
+		[[nodiscard]] bool shares_rays_with(const Subject &other) const {
+			return size == other.size && same_paths(uniforms, other.uniforms);
+		}
 	};
 
 	/// An image on its way. The completion handlers of its strips share it, on
@@ -191,6 +239,7 @@ struct Renderer::Impl {
 		std::shared_ptr<const Image> image;
 		PixelSize size{};
 		FrameUniforms uniforms{};
+		RayUse use                                = RayUse::Trace;
 		const MTL::ComputePipelineState *pipeline = nullptr;
 		std::uint32_t rows                        = 0;   ///< In a strip.
 		double nanoseconds_per_strip              = 0.0; ///< Expected.
@@ -211,10 +260,13 @@ struct Renderer::Impl {
 	NS::SharedPtr<MTL::CommandQueue> host_queue;
 	/// Not the host's: its frames would wait there for the tracing to end.
 	NS::SharedPtr<MTL::CommandQueue> trace_queue;
-	NS::SharedPtr<MTL::ComputePipelineState> still_pipeline;
-	NS::SharedPtr<MTL::ComputePipelineState> rotating_pipeline;
+	Kernels still_kernels;
+	Kernels rotating_kernels;
 	NS::SharedPtr<MTL::RenderPipelineState> composite_pipeline;
 	NS::SharedPtr<MTL::Texture> noise;
+	/// A CachedRay for each pixel of `recorded`. Null until the camera first
+	/// rests. Metal keeps the images that write and read it in order.
+	NS::SharedPtr<MTL::Buffer> rays;
 
 	/// Every image for the current window. One is free when only this list
 	/// holds it.
@@ -222,8 +274,10 @@ struct Renderer::Impl {
 	std::optional<Picture> finished;            ///< The one to show.
 	std::deque<std::shared_ptr<Trace>> running; ///< Oldest first.
 	std::optional<Subject> newest;              ///< Of the image begun last.
+	std::optional<Subject> recorded;            ///< Whose rays are kept.
 	double allowance = 0.0; ///< Nanoseconds of GPU time left to fill.
-	double nanoseconds_per_pixel = FIRST_GUESS_PER_PIXEL;
+	double nanoseconds_per_pixel        = FIRST_GUESS_PER_PIXEL; ///< Traced.
+	double replay_nanoseconds_per_pixel = FIRST_GUESS_PER_PIXEL;
 
 	/**
 	 * Block until the GPU is done with every frame the host committed so far.
@@ -275,17 +329,48 @@ struct Renderer::Impl {
 			if (done->failed) {
 				spdlog::error("the GPU gave up on an image");
 				newest.reset(); // so that it is tried again
+				recorded.reset();
 				continue;
 			}
 			const auto nanoseconds =
 				static_cast<double>(done->gpu_nanoseconds.load());
-			nanoseconds_per_pixel = nanoseconds / pixel_count(done->size);
+			cost_per_pixel(done->use) = nanoseconds / pixel_count(done->size);
 			finished = Picture{.image = done->image, .size = done->size};
 			any      = true;
 			spdlog::trace("image finished, {:.1f} ms of GPU time",
 						  nanoseconds * 1e-6);
 		}
 		return any;
+	}
+
+	double &cost_per_pixel(RayUse use) {
+		return use == RayUse::Replay ? replay_nanoseconds_per_pixel
+									 : nanoseconds_per_pixel;
+	}
+
+	/// Make room for the rays of an image of \p size.
+	/// \return Whether there was memory for them.
+	bool reserve_rays(PixelSize size) {
+		const NS::UInteger bytes =
+			NS::UInteger{size.width} * size.height * CACHED_RAY_BYTES;
+		if (rays && rays->length() >= bytes) return true;
+		rays = NS::TransferPtr(
+			device->newBuffer(bytes, MTL::ResourceStorageModePrivate));
+		if (!rays) spdlog::warn("no memory to keep {} bytes of rays", bytes);
+		return static_cast<bool>(rays);
+	}
+
+	/// Decide about the rays of an image that shows \p subject, the next to
+	/// begin. They are kept from the second image of a view on, so that a
+	/// moving camera does not pay for it.
+	RayUse choose_use(const Subject &subject) {
+		if (recorded && recorded->shares_rays_with(subject))
+			return RayUse::Replay;
+		if (!newest || !newest->shares_rays_with(subject)) return RayUse::Trace;
+		recorded.reset(); // about to be overwritten
+		if (!reserve_rays(subject.size)) return RayUse::Trace;
+		recorded = subject;
+		return RayUse::Record;
 	}
 
 	/// Rows in a threadgroup as wide as the GPU executes at once.
@@ -297,11 +382,11 @@ struct Renderer::Impl {
 	}
 
 	/// How to cut an image so that a strip takes about STRIP_NANOSECONDS.
-	[[nodiscard]] std::uint32_t
-	rows_per_strip(PixelSize size, std::uint32_t group_height) const {
-		const double expected = nanoseconds_per_pixel * pixel_count(size);
-		const double strips   = std::clamp(
-			std::ceil(expected / STRIP_NANOSECONDS), 1.0, MAX_STRIPS);
+	/// \param nanoseconds That it is expected to take in all.
+	static std::uint32_t rows_per_strip(PixelSize size, double nanoseconds,
+										std::uint32_t group_height) {
+		const double strips = std::clamp(
+			std::ceil(nanoseconds / STRIP_NANOSECONDS), 1.0, MAX_STRIPS);
 		const auto rows =
 			static_cast<std::uint32_t>(std::ceil(size.height / strips));
 		// Whole threadgroups, which use the GPU best.
@@ -322,13 +407,15 @@ struct Renderer::Impl {
 		trace->image     = std::move(image);
 		trace->size      = size;
 		trace->uniforms  = subject.uniforms;
-		trace->pipeline  = subject.uniforms.look.z > 0.0F
-							   ? rotating_pipeline.get()
-							   : still_pipeline.get();
-		trace->rows      = rows_per_strip(size, group_height(*trace->pipeline));
+		trace->use       = choose_use(subject);
+		trace->pipeline =
+			(subject.uniforms.look.z > 0.0F ? rotating_kernels : still_kernels)
+				.get(trace->use);
+		const double expected = cost_per_pixel(trace->use) * pixel_count(size);
+		trace->rows =
+			rows_per_strip(size, expected, group_height(*trace->pipeline));
 		trace->strips_left = (size.height + trace->rows - 1) / trace->rows;
-		trace->nanoseconds_per_strip =
-			nanoseconds_per_pixel * pixel_count(size) / trace->strips_left;
+		trace->nanoseconds_per_strip = expected / trace->strips_left;
 		running.push_back(trace);
 		newest = subject;
 		return true;
@@ -348,6 +435,7 @@ struct Renderer::Impl {
 		encoder->setBytes(&trace->uniforms, sizeof trace->uniforms, 0);
 		encoder->setBytes(&first, sizeof first, 1);
 		encoder->setBytes(&size, sizeof size, 2);
+		if (trace->use != RayUse::Trace) encoder->setBuffer(rays.get(), 0, 3);
 		encoder->setTexture(trace->image->texture.get(), 0);
 		encoder->setTexture(noise.get(), 1);
 		encoder->dispatchThreads(
@@ -442,15 +530,15 @@ Renderer::create(const MetalContext &context,
 		return std::unexpected(
 			make_error(RenderErrorKind::ShaderLibrary, error));
 
-	auto still_pipeline =
-		make_trace_pipeline(*impl->device.get(), *library.get(), false);
-	if (!still_pipeline) return std::unexpected(still_pipeline.error());
-	impl->still_pipeline = std::move(*still_pipeline);
+	auto still_kernels =
+		make_kernels(*impl->device.get(), *library.get(), false);
+	if (!still_kernels) return std::unexpected(still_kernels.error());
+	impl->still_kernels = std::move(*still_kernels);
 
-	auto rotating_pipeline =
-		make_trace_pipeline(*impl->device.get(), *library.get(), true);
-	if (!rotating_pipeline) return std::unexpected(rotating_pipeline.error());
-	impl->rotating_pipeline = std::move(*rotating_pipeline);
+	auto rotating_kernels =
+		make_kernels(*impl->device.get(), *library.get(), true);
+	if (!rotating_kernels) return std::unexpected(rotating_kernels.error());
+	impl->rotating_kernels = std::move(*rotating_kernels);
 
 	auto composite_pipeline =
 		make_composite_pipeline(*impl->device.get(), *library.get());

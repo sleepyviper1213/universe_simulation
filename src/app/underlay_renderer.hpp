@@ -35,7 +35,7 @@ public:
 
 	struct Finished {
 		int images                   = 0;
-		double nanoseconds_per_pixel = 0.0; ///< Of GPU time, in the last one.
+		double nanoseconds_per_pixel = 0.0; ///< Of GPU time, to trace one.
 	};
 
 	/// Images finished since the last call. Call while the GUI thread is

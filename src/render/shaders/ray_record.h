@@ -57,3 +57,44 @@ static float3 shade(const thread RayRecord &ray, float spin,
 	}
 	return color + transmittance * ray.sky;
 }
+
+/// Crossings there is room for in a CachedRay.
+constant constexpr int CACHED_CROSSINGS = 2;
+/// Instead of a count: this pixel is to be traced each time. Few are.
+constant ushort NOT_CACHED = 0xffff;
+
+/// The record of a pixel's only ray, kept for later images of the same view.
+struct CachedRay {
+	float2 places[CACHED_CROSSINGS];
+	float angular_momentum;
+	half seen[CACHED_CROSSINGS];
+	half sky[3];
+	ushort count;
+};
+
+static_assert(sizeof(CachedRay) == CACHED_RAY_BYTES,
+			  "the renderer makes room for them");
+
+static CachedRay pack_ray(const thread RayRecord &ray) {
+	CachedRay cached;
+	cached.count =
+		ray.count > CACHED_CROSSINGS ? NOT_CACHED : ushort(ray.count);
+	cached.angular_momentum = ray.angular_momentum;
+	for (int i = 0; i < CACHED_CROSSINGS; ++i) {
+		cached.places[i] = i < ray.count ? ray.places[i] : float2(0.0f);
+		cached.seen[i]   = i < ray.count ? half(ray.seen[i]) : half(0.0f);
+	}
+	for (int i = 0; i < 3; ++i) cached.sky[i] = half(ray.sky[i]);
+	return cached;
+}
+
+static RayRecord unpack_ray(CachedRay cached) {
+	RayRecord ray = start_record(cached.angular_momentum);
+	ray.count     = min(int(cached.count), CACHED_CROSSINGS);
+	for (int i = 0; i < CACHED_CROSSINGS; ++i) {
+		ray.places[i] = cached.places[i];
+		ray.seen[i]   = float(cached.seen[i]);
+	}
+	ray.sky = float3(cached.sky[0], cached.sky[1], cached.sky[2]);
+	return ray;
+}

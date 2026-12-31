@@ -12,4 +12,8 @@ FrameUniforms make_frame_uniforms(const scene::Scene &scene);
 /// costs an image.
 bool same_picture(const FrameUniforms &a, const FrameUniforms &b);
 
+/// Whether light takes the same paths to the camera in two frames, and meets
+/// the disk in the same places. The disk itself may look different.
+bool same_paths(const FrameUniforms &a, const FrameUniforms &b);
+
 } // namespace universe_simulation::render

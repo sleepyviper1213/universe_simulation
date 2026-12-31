@@ -24,6 +24,15 @@ Float4 pack(const physics::Vec3 &v, double w = 0.0) {
 Float4 pack(const physics::Direction &v) {
 	return pack(v.numerical_value_in(mp_units::one));
 }
+
+/// Without what only changes how the disk looks, or how bright it all is.
+FrameUniforms paths_only(FrameUniforms uniforms) {
+	uniforms.disk.z = 0.0F; // temperature
+	uniforms.disk.w = 0.0F; // turbulence phase
+	uniforms.look.x = 0.0F; // exposure
+	uniforms.look.y = 0.0F; // relativistic shift
+	return uniforms;
+}
 } // namespace
 
 FrameUniforms make_frame_uniforms(const scene::Scene &scene) {
@@ -64,6 +73,10 @@ FrameUniforms make_frame_uniforms(const scene::Scene &scene) {
 bool same_picture(const FrameUniforms &a, const FrameUniforms &b) {
 	// Nothing but floats, without padding.
 	return std::memcmp(&a, &b, sizeof a) == 0;
+}
+
+bool same_paths(const FrameUniforms &a, const FrameUniforms &b) {
+	return same_picture(paths_only(a), paths_only(b));
 }
 
 } // namespace universe_simulation::render
