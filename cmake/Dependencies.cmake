@@ -16,6 +16,10 @@ endif()
 
 if(UNIVERSE_SIMULATION_BUILD_TESTS)
     find_package(Catch2 3 CONFIG REQUIRED)
+    if(UNIVERSE_SIMULATION_BUILD_UI_TESTS)
+        # From where the application's Qt comes from; see above.
+        find_package(Qt6 6.5 CONFIG REQUIRED COMPONENTS Quick QuickTest)
+    endif()
 endif()
 
 if(UNIVERSE_SIMULATION_BUILD_BENCHMARKS)

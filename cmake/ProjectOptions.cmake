@@ -18,6 +18,9 @@ unset(_prj_build_app)
 if(UNIVERSE_SIMULATION_BUILD_APP AND NOT APPLE)
     message(FATAL_ERROR "UNIVERSE_SIMULATION_BUILD_APP needs macOS: the renderer uses Metal")
 endif()
+# They run the window without Metal, so any platform with Qt can.
+option(UNIVERSE_SIMULATION_BUILD_UI_TESTS
+       "Build the tests of the window, with the other tests (needs Qt 6)" ${UNIVERSE_SIMULATION_BUILD_APP})
 option(UNIVERSE_SIMULATION_INSTALL "Generate the install and package targets" ${PROJECT_IS_TOP_LEVEL})
 option(UNIVERSE_SIMULATION_ENABLE_CCACHE
        "Use ccache as the compiler launcher when found" ${PROJECT_IS_TOP_LEVEL})

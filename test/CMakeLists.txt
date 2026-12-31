@@ -56,4 +56,8 @@ if(UNIVERSE_SIMULATION_BUILD_APP)
     add_subdirectory(unit/render)
 endif()
 
+if(UNIVERSE_SIMULATION_BUILD_UI_TESTS)
+    add_subdirectory(unit/app)
+endif()
+
 add_subdirectory(fuzz)

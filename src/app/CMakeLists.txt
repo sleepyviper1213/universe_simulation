@@ -9,34 +9,10 @@ set_target_properties(universe_simulation_app PROPERTIES
 # Puts the module at the resource path loadFromModule() looks in.
 qt_policy(SET QTP0001 NEW)
 set_target_properties(universe_simulation_app PROPERTIES AUTOMOC ON)
-set(_qml_files
-    qml/Main.qml
-    qml/ViewMenu.qml
-    qml/controls/Figure.qml
-    qml/controls/HelpTip.qml
-    qml/controls/IconButton.qml
-    qml/controls/Panel.qml
-    qml/controls/PopUpButton.qml
-    qml/controls/PushButton.qml
-    qml/controls/SegmentedButtons.qml
-    qml/controls/SettingGroup.qml
-    qml/controls/SettingSlider.qml
-    qml/controls/SidebarButton.qml
-    qml/controls/Theme.qml
-    qml/controls/ToggleSwitch.qml
-    qml/panels/ControlPanel.qml
-    qml/panels/ProbeCard.qml
-    qml/panels/ProbeMap.qml
-    qml/panels/SimulationButtons.qml)
-# In the module they sit at the top, without the folders.
-foreach(_file IN LISTS _qml_files)
-    get_filename_component(_name ${_file} NAME)
-    set_source_files_properties(${_file} PROPERTIES QT_RESOURCE_ALIAS ${_name})
-endforeach()
-set_source_files_properties(qml/controls/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+include(qml_files.cmake)
 qt_add_qml_module(universe_simulation_app
     URI UniverseSimulation
-    QML_FILES ${_qml_files}
+    QML_FILES ${UNIVERSE_SIMULATION_QML_FILES}
     SOURCES
     black_hole_view.cpp
     black_hole_view.hpp
